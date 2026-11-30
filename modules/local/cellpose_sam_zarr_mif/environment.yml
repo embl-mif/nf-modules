@@ -15,7 +15,7 @@ dependencies:
       - zarr==3.1.6
       # ZarrSmith at a commit of branch consolidated_translation (not released yet): read_region,
       # label writing, infer_downscale_factors. The same commit as the ZarrSmith modules' environment.
-      - "zarrsmith @ git+https://github.com/embl-mif/zarrsmith.git@9b32802585003bc69455397bab189e5560c9bcf9"
+      - "zarrsmith @ git+https://github.com/embl-mif/zarrsmith.git@5fc6bcb52c3393b059c2932121fa45eb672ad20c"
       - aiohttp>=3.9,<4
       - requests>=2.32,<3
       - cellpose==4.1.1

@@ -1,4 +1,4 @@
-name: zarrsmith
+name: zarrsmith_readers
 channels:
   - conda-forge
   - nodefaults
@@ -7,8 +7,8 @@ dependencies:
   - git
   - pip
   - pip:
-      # ZarrSmith at a commit of branch consolidated_translation (not released yet): the commands
-      # convert, resample, project, threshold, mask, measure, filter-labels, plan-tiles and fuse-labels.
-      # Every ZarrSmith module has this same file, so Nextflow builds one environment for all of them.
-      # Pin a release once there is one.
-      - "zarrsmith @ git+https://github.com/embl-mif/zarrsmith.git@9b32802585003bc69455397bab189e5560c9bcf9"
+      # ZarrSmith with the microscope readers (zarrsmith[readers]: Zeiss, Evident, Opera, Viventis,
+      # Scape, Luxendo), at a commit of branch consolidated_translation (not released yet), for
+      # `zarrsmith convert`. The other ZarrSmith modules share an environment with the core only, at
+      # the same commit. Pin a release once there is one.
+      - "zarrsmith[readers] @ git+https://github.com/embl-mif/zarrsmith.git@5fc6bcb52c3393b059c2932121fa45eb672ad20c"

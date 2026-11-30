@@ -24,6 +24,13 @@ process ZARRSMITH_OTSU_LABEL {
 
     def resolutionLevelArg = meta.otsu_resolution_level != null ? "-lv ${meta.otsu_resolution_level}" : ""
     def otsuMultiplierArg = meta.otsu_multiplier != null ? "-fa ${meta.otsu_multiplier}" : ""
+    // the level the Otsu value is computed at (a coarser one is faster, with nearly the same value);
+    // default: the labelling level
+    def otsuLevelArg = meta.otsu_level != null ? "--otsu_level ${meta.otsu_level}" : ""
+    // a fixed threshold instead of Otsu x multiplier: one value, or one per timepoint
+    def thresholdValues = meta.otsu_threshold != null ? meta.otsu_threshold.toString().trim().split(/[\s,;]+/).findAll { it } : []
+    // (zarrsmith refuses it with otsu_level or a multiplier other than 1)
+    def thresholdArg = thresholdValues ? "--threshold ${thresholdValues.join(' ')}" : ""
 
     """
     out=${shellQuote(output_labels)}
@@ -36,13 +43,16 @@ process ZARRSMITH_OTSU_LABEL {
         fi
         mkdir -p "\$(dirname "\$out")"
 
-        # Otsu threshold x factor at one level, connected components, the labels on every level
+        # Otsu threshold x factor (computed chunk by chunk, at --otsu_level), connected components at
+        # one level, the labels on every level; what was done is recorded in the output's attributes
         zarrsmith threshold \
             -i "${input_zarr}" \
             -z "${output_labels}" \
             -c ${shellQuote(meta.otsu_channel)} \
             ${resolutionLevelArg} \
-            ${otsuMultiplierArg}
+            ${otsuMultiplierArg} \
+            ${otsuLevelArg} \
+            ${thresholdArg}
     fi
 
     if [ ! -e ${shellQuote(output_labels)}/zarr.json ] && [ ! -e ${shellQuote(output_labels)}/.zgroup ]; then
