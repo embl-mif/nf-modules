@@ -37,9 +37,10 @@ workflow {
         def value = setting(row, key)
         value == null ? null : (value.toLowerCase() in ['true', '1', 'yes', 'y'])
     }
-    // An output column: an absolute path, or blank for <outdir>/<subdir>/<file name>.
-    def outputPath = { Map row, String column, String subdir, String fileName ->
-        Utils.resolveOutput(row, column, "${outdir}/${subdir}/${fileName}".toString(), row.id)
+    // An output column: an absolute path, or blank (null) for the module's default name in the
+    // task's work directory (lost when the work directory is cleaned).
+    def outputPath = { Map row, String column ->
+        Utils.resolveOutput(row, column, null, row.id)
     }
     // [meta, path, ...] -> [meta.id, path, ...], to join the outputs of the steps by sample.
     def byId = { ch -> ch.map { items -> [items[0].id] + items.subList(1, items.size()) } }
@@ -91,7 +92,7 @@ workflow {
                              'max_size(MB)', 'zarr_format', 'num_levels', 'downscale_factor', 'subset',
                              'shards', 'shard_target_mb', 'shard_exclude_axes', 'num_workers', 'drop_singleton']
     def conversionMeta = { Map row ->
-        [id: row.id, zarr_output: outputPath(row, 'output', 'zarr', "${row.id}.ome.zarr")] +
+        [id: row.id, zarr_output: outputPath(row, 'output')] +
             conversionColumns.collectEntries { key -> [(key): setting(row, key)] }.findAll { key, value -> value != null }
     }
 
@@ -103,8 +104,8 @@ workflow {
     def chromaticMeta = { Map row ->
         [
             id                         : row.id,
-            zarr_output                : outputPath(row, 'chromatic_output', 'zarr', "${row.id}_csc.ome.zarr"),
-            report_output              : outputPath(row, 'chromatic_report', 'zarr', "${row.id}_chromatic_shift.json"),
+            zarr_output                : outputPath(row, 'chromatic_output'),
+            report_output              : outputPath(row, 'chromatic_report'),
             chromatic_reference_channel: setting(row, 'chromatic_reference_channel'),
             chromatic_shifts           : setting(row, 'chromatic_shifts'),
             chromatic_max_shift        : floatSetting(row, 'chromatic_max_shift'),
@@ -133,7 +134,7 @@ workflow {
     def resampleMeta = { Map row ->
         [
             id         : row.id,
-            zarr_output: outputPath(row, 'resampled_output', 'zarr', "${row.id}_resampled.ome.zarr"),
+            zarr_output: outputPath(row, 'resampled_output'),
             pixel_size : setting(row, 'pixel_size'),
             fast       : boolSetting(row, 'resample_fast'),
         ]
@@ -159,7 +160,7 @@ workflow {
     def maskMeta = { Map row ->
         [
             id                   : row.id,
-            zarr_output          : outputPath(row, 'mask_output', 'masks', "${row.id}_mask.ome.zarr"),
+            zarr_output          : outputPath(row, 'mask_output'),
             mask_channel         : setting(row, 'mask_channel'),
             mask_resolution_level: intSetting(row, 'mask_resolution_level'),
             mask_method          : setting(row, 'mask_method'),
@@ -183,7 +184,7 @@ workflow {
     def contrastMeta = { Map row ->
         [
             id                       : row.id,
-            zarr_output              : outputPath(row, 'enhanced_output', 'zarr', "${row.id}_enhanced.ome.zarr"),
+            zarr_output              : outputPath(row, 'enhanced_output'),
             contrast_channel         : setting(row, 'contrast_channel'),
             contrast_resolution_level: intSetting(row, 'contrast_resolution_level'),
             contrast_box_size        : intSetting(row, 'contrast_box_size'),
@@ -210,7 +211,7 @@ workflow {
         def halo     = floatSetting(row, 'cellpose_halo')
         [
             id                   : row.id,
-            labels_output        : outputPath(row, 'labels_output', 'labels', "${row.id}_labels.ome.zarr"),
+            labels_output        : outputPath(row, 'labels_output'),
             resolution_level     : intSetting(row, 'resolution_level') ?: 0,
             use_physical_units   : physical,
             tile_size_x          : Utils.parseTileSize(setting(row, 'tile_size_x'), physical, 'tile_size_x'),
@@ -243,7 +244,7 @@ workflow {
     def normalizeMeta = { Map row ->
         [
             id                         : row.id,
-            zarr_output                : outputPath(row, 'normalized_output', 'zarr', "${row.id}_normalized.ome.zarr"),
+            zarr_output                : outputPath(row, 'normalized_output'),
             normalize_reference_channel: setting(row, 'normalize_reference_channel'),
             normalize_channels         : setting(row, 'normalize_channels'),
             normalize_wavelengths      : setting(row, 'normalize_wavelengths'),
@@ -271,7 +272,7 @@ workflow {
     def featuresMeta = { Map row ->
         [
             id                                 : row.id,
-            csv_output                         : outputPath(row, 'features_output', 'measurements', "${row.id}_features.csv"),
+            csv_output                         : outputPath(row, 'features_output'),
             // Level 0 of the labels is level resolution_level of the image (the segmented level).
             features_intensity_resolution_level: intSetting(row, 'resolution_level') ?: 0,
             features_labels_resolution_level   : 0,
@@ -293,8 +294,8 @@ workflow {
     def filterMeta = { Map row ->
         [
             id               : row.id,
-            zarr_output      : outputPath(row, 'filtered_labels_output', 'labels', "${row.id}_filtered_labels.ome.zarr"),
-            csv_output       : outputPath(row, 'filtered_features_output', 'measurements', "${row.id}_filtered_features.csv"),
+            zarr_output      : outputPath(row, 'filtered_labels_output'),
+            csv_output       : outputPath(row, 'filtered_features_output'),
             filter_min_area  : floatSetting(row, 'filter_min_area'),
             filter_max_area  : floatSetting(row, 'filter_max_area'),
             filter_properties: setting(row, 'filter_properties'),
@@ -313,10 +314,10 @@ workflow {
     def classifyMeta = { Map row ->
         [
             id                      : row.id,
-            cells_output            : outputPath(row, 'populations_output', 'populations', "${row.id}_populations.csv"),
-            summary_output          : outputPath(row, 'populations_summary_output', 'populations', "${row.id}_populations_summary.csv"),
-            settings_output         : outputPath(row, 'populations_settings_output', 'populations', "${row.id}_populations_settings.json"),
-            populations_dir         : Utils.resolveOutput(row, 'populations_dir', "${outdir}/populations".toString(), row.id),
+            cells_output            : outputPath(row, 'populations_output'),
+            summary_output          : outputPath(row, 'populations_summary_output'),
+            settings_output         : outputPath(row, 'populations_settings_output'),
+            populations_dir         : outputPath(row, 'populations_dir'),
             classify_channels       : setting(row, 'classify_channels'),
             classify_methods        : setting(row, 'classify_methods'),
             classify_classes        : intSetting(row, 'classify_classes'),
@@ -337,7 +338,7 @@ workflow {
     def medialMeta = { Map row ->
         [
             id                           : row.id,
-            csv_output                   : outputPath(row, 'medial_sheet_output', 'shape', "${row.id}_medial_sheet.csv"),
+            csv_output                   : outputPath(row, 'medial_sheet_output'),
             medial_resolution_level      : intSetting(row, 'medial_resolution_level'),
             medial_smooth                : boolSetting(row, 'medial_smooth'),
             medial_smooth_sigma          : floatSetting(row, 'medial_smooth_sigma'),

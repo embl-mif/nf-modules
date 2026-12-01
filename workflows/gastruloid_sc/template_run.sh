@@ -24,7 +24,7 @@ export NF_PATH="/home/$USER/projects/nf-modules/workflows/gastruloid_sc/main.nf"
 export LIB_PATH="/home/$USER/projects/nf-modules/lib" # <--- MODIFY
 export WDIR="/scratch/$USER/gastruloid_sc/work" # <---------------- MODIFY TO YOUR DESIRED WORK LOCATION
 export CSV_PATH="/PATH/TO/template_samplesheet.csv" # <--- MODIFY
-export OUTDIR="/PATH/TO/RESULTS" # <------------------------ MODIFY: default location of every output
+export OUTDIR="/PATH/TO/RESULTS" # <------------------------ MODIFY: where the merged tables of all samples go
 export MDL="/g/mif-hd/shared/cellpose_models/cpsam" # <--- MODIFY IF USING A DIFFERENT MODEL
 
 # Every CSV column can also be set for the whole run on the command line, e.g.
