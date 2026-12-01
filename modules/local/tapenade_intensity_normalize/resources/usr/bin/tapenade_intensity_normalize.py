@@ -190,21 +190,31 @@ def valid_resize(values, shape, mask, axes):
     return out
 
 
-def bool_at(image, shape, axes):
-    """A label image as booleans (non-zero) at ``shape``: its level of that shape, else its finest
-    level resized with nearest neighbour."""
+def bool_at(labels, shape, axes):
+    """A label image (from open_labels) as booleans (non-zero) at ``shape``: its level of that
+    shape, else its finest level resized with nearest neighbour."""
+    image, adapt = labels
     for level in image.data:
+        level = adapt(da.asarray(level))
         if tuple(level.shape) == tuple(shape):
             return np.asarray(level) != 0
-    return nearest_resize(np.asarray(image.data[0]) != 0, shape, axes)
+    return nearest_resize(np.asarray(adapt(da.asarray(image.data[0]))) != 0, shape, axes)
 
 
-def open_labels(path, out_axes, what):
+def open_labels(path, out_axes, n_t, what):
+    """(image, adapt): a label image, and how to bring its arrays to the image's axes without
+    channels. A time axis of 1 may be missing on either side (e.g. merged Cellpose labels are zyx
+    while a converted image keeps t = 1); t is always the first axis."""
     image = mm.ZarrManager(str(path), mode="r")
     axes = metadata_axes(image.metadata)
-    if axes != out_axes:
-        fail(f"the {what}'s axes ({axes}) do not match the image's without channels ({out_axes}).")
-    return image
+    if axes == out_axes:
+        return image, (lambda array: array)
+    if "t" in out_axes and axes == out_axes.replace("t", "") and n_t == 1:
+        return image, (lambda array: array[None])
+    if "t" in axes and axes.replace("t", "") == out_axes and int(image.data[0].shape[axes.index("t")]) == 1:
+        return image, (lambda array: array[0])
+    fail(f"the {what}'s axes ({axes}) do not match the image's without channels ({out_axes})"
+         + (f", which has {n_t} timepoints" if "t" in out_axes else "") + ".")
 
 
 def main():
@@ -252,8 +262,9 @@ def main():
         print("WARNING: no wavelengths given: the reference is used without a per-wavelength power "
               "for every channel.", flush=True)
 
-    mask_image = open_labels(args.mask, out_axes, "mask")
-    labels_image = open_labels(args.labels, out_axes, "labels") if args.labels else None
+    image_t = int(data_levels[0].shape[axes.index("t")]) if "t" in axes else 1
+    mask_image = open_labels(args.mask, out_axes, image_t, "mask")
+    labels_image = open_labels(args.labels, out_axes, image_t, "labels") if args.labels else None
 
     def channel_at(level, c):
         return da.take(level, c, axis=c_axis) if has_c else level
