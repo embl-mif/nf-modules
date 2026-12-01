@@ -1,9 +1,13 @@
 process ZARRSMITH_FUSE_LABELS {
     tag "${meta.id}"
     label 'process_medium'
-    // `zarrsmith fuse-labels`, from the conda environment in environment.yml (a commit of ZarrSmith's
-    // branch consolidated_translation, not released yet; pin a release once it is out).
-    conda "${moduleDir}/environment.yml"
+    // `zarrsmith fuse-labels` (ZarrSmith 0.7.0): the image params.zarrsmith_container (conf/modules.config)
+    // when a container engine is enabled (Apptainer on the EMBL cluster), otherwise the conda
+    // environment in environment.yml. Conda is left out under a container engine: Nextflow would
+    // otherwise build and activate the environment as well, since conda stays enabled for the
+    // conda-only modules (ZARRSMITH_CONVERSION).
+    container params.zarrsmith_container
+    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
     tuple val(meta), path(tile_labels, stageAs: 'tiles/*'), path(tiles_csv), path(global_mapping), path(local_image), val(image_uri)
@@ -26,7 +30,7 @@ process ZARRSMITH_FUSE_LABELS {
     }
     def args = task.ext.args ?: ''
     def shellQuote = { value -> "'${value.toString().replace("'", "'\"'\"'")}'" }
-    // local_image is a NO_*-named sentinel when the image is given by URI (see PREALLOCATE_ZARR)
+    // local_image is a NO_*-named sentinel when the image is given by URI (see ZARRSMITH_ALLOCATE)
     def source = image_uri ?: (!local_image.name.startsWith('NO_') ? local_image : null)
 
     // -i: a folder of OME-Zarr stores, each placed by its own NGFF translation.

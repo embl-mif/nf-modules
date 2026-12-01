@@ -1,8 +1,8 @@
 process ZARRSMITH_CONVERSION {
     tag "${meta.id}"
     label 'process_medium'
-    // `zarrsmith convert`, from the conda environment in environment.yml (a commit of ZarrSmith's
-    // branch consolidated_translation, not released yet; pin a release once it is out).
+    // `zarrsmith convert` (ZarrSmith 0.7.0 with the microscope readers), from the conda environment in
+    // environment.yml only: the published ZarrSmith image holds the core, without the readers.
     conda "${moduleDir}/environment.yml"
 
     input:

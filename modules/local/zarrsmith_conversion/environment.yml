@@ -4,11 +4,9 @@ channels:
   - nodefaults
 dependencies:
   - python=3.12
-  - git
   - pip
   - pip:
-      # ZarrSmith with the microscope readers (zarrsmith[readers]: Zeiss, Evident, Opera, Viventis,
-      # Scape, Luxendo), at a commit of branch consolidated_translation (not released yet), for
-      # `zarrsmith convert`. The other ZarrSmith modules share an environment with the core only, at
-      # the same commit. Pin a release once there is one.
-      - "zarrsmith[readers] @ git+https://github.com/embl-mif/zarrsmith.git@5fc6bcb52c3393b059c2932121fa45eb672ad20c"
+      # ZarrSmith 0.7.0 from PyPI with the microscope readers (zarrsmith[readers]: Zeiss, Evident,
+      # Opera, Viventis, Scape, Luxendo), for `zarrsmith convert`. The other ZarrSmith modules share
+      # an environment with the core only, of the same release.
+      - zarrsmith[readers]==0.7.0

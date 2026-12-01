@@ -9,7 +9,10 @@ process ILASTIK_ZARR {
 
     label 'process_medium'
 
-    container "docker.io/biocontainers/ilastik:1.4.2_cv1"
+    // ilastik 1.4.2 and, in a separate Python 3.12 environment, ZarrSmith 0.7.0 (containers/ilastik_zarrsmith):
+    // ZarrSmith reads the tiles and writes the probabilities, ilastik classifies them (ilastik_bridge.py,
+    // run by ilastik's own Python).
+    container params.ilastik_zarrsmith_container
 
     input:
     tuple val(meta), path(local_input_zarr), val(input_zarr_uri), path(master_output_zarr)
@@ -25,49 +28,37 @@ process ILASTIK_ZARR {
     script:
     def input_zarr = input_zarr_uri ?: local_input_zarr
 
-    def hasLocalInput = local_input_zarr.name != 'NO_FILE'
+    def hasLocalInput = !local_input_zarr.name.startsWith('NO_')
     if (!input_zarr_uri && !hasLocalInput) {
         error "ILASTIK_ZARR (${meta.id}): input_zarr (the original OME-Zarr image) is required."
     }
 
-    def args    = task.ext.args ?: ''
-    def prefix  = task.ext.prefix ?: "${meta.id}"
-
-    // Dynamically handle time, 2D slice indices, 3D bounds, and halo from meta map
-    def t_min_arg = meta.t_min != null ? "--t-min ${meta.t_min}" : ""
-    def t_max_arg = meta.t_max != null ? "--t-max ${meta.t_max}" : ""
-    def y_min_arg = meta.y_min   != null ? "--y-min ${meta.y_min}"     : ""
-    def y_max_arg = meta.y_max   != null ? "--y-max ${meta.y_max}"     : ""
-    def x_min_arg = meta.x_min   != null ? "--x-min ${meta.x_min}"     : ""
-    def x_max_arg = meta.x_max   != null ? "--x-max ${meta.x_max}"     : ""
-    def z_min_arg = meta.z_min   != null ? "--z-min ${meta.z_min}"     : ""
-    def z_max_arg = meta.z_max   != null ? "--z-max ${meta.z_max}"     : ""
-    def halo_arg  = meta.halo    != null ? "--halo ${meta.halo}"       : ""
-
-    def ilastik_python = "/opt/ilastik-1.4.2-Linux/bin/python3"
+    def args = task.ext.args ?: ''
+    def opt = { flag, value -> value != null && value.toString().trim() ? "${flag} ${value}" : "" }
+    // the tile (bounds, with any overlap), the part of it this task writes (its core: up to the next
+    // tile's start), the timepoints, and the margin read around the tile (default: from the project)
+    def tileArgs = ['t_min', 't_max', 'z_min', 'z_max', 'y_min', 'y_max', 'x_min', 'x_max',
+                    'z_core_max', 'y_core_max', 'x_core_max', 'halo', 'c_index']
+        .collect { key -> opt("--${key.replace('_', '-')}", meta[key]) }
+        .findAll { it }
+        .join(' ')
+    def levelArg = opt('--level', meta.resolution_level)
 
     """
-    LAZYFLOW_THREADS=${task.cpus} LAZYFLOW_TOTAL_RAM_MB=${task.memory.toMega()} \\
-    ${ilastik_python} ${moduleDir}/resources/usr/bin/ilastik_zarr.py \
+    LAZYFLOW_THREADS=${task.cpus} LAZYFLOW_TOTAL_RAM_MB=${task.memory.toMega()} \
+    python ${moduleDir}/resources/usr/bin/ilastik_zarr.py \
         --input-zarr "${input_zarr}" \
         --output-zarr "${master_output_zarr}" \
         --project "${project}" \
-        ${y_min_arg} \
-        ${y_max_arg} \
-        ${x_min_arg} \
-        ${x_max_arg} \
-        ${t_min_arg} \
-        ${t_max_arg} \
-        ${z_min_arg} \
-        ${z_max_arg} \
-        ${halo_arg} \
+        --ilastik-python /opt/ilastik-1.4.2-Linux/bin/python3 \
+        ${levelArg} \
+        ${tileArgs} \
         ${args}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        ilastik: \$(python -c "import ilastik; print(getattr(ilastik, '__version__', '1.4.2'))")
-        zarr: \$(python -c "import zarr; print(zarr.__version__)")
-        h5py: \$(python -c "import h5py; print(h5py.__version__)")
+        ilastik: 1.4.2
+        zarrsmith: \$(python -c 'from importlib.metadata import version; print(version("zarrsmith"))')
     END_VERSIONS
     """
 

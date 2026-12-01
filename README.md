@@ -253,7 +253,7 @@ container and cache settings to your environment.
 | --- | --- |
 | [conf/base.config](conf/base.config) | CPU/memory/time per process label (`process_low`, `process_medium`, `process_high`, `process_high_memory`). Failed tasks with exit codes 1, 137, 140 or 143 (often out of memory or time) are retried with proportionally more resources. |
 | [conf/embl_hd.config](conf/embl_hd.config) | EMBL Heidelberg profile: SLURM executor, Apptainer and conda caches under `/g/mif-hd/shared/`, partition choice (`htc-el10`, `bigmem-el10` for high memory per CPU, `gpu-el10` for GPU tasks; set with `--cpu_queue`, `--bigmem_queue`, `--gpu_queue`). |
-| [conf/modules.config](conf/modules.config) | Per-process overrides, e.g. the GPU type and publish directory for Ultrack. |
+| [conf/modules.config](conf/modules.config) | Per-process overrides, e.g. the GPU type and publish directory for Ultrack, and the images of the ZarrSmith and Cellpose modules (below). |
 
 Each workflow's `nextflow.config` caps requests at `max_memory = 512.GB`,
 `max_cpus = 48` and `max_time = 14.d`. Override them on the command line
@@ -262,6 +262,30 @@ Each workflow's `nextflow.config` caps requests at `max_memory = 512.GB`,
 Containers are pulled automatically by Apptainer and cached in
 `/g/mif-hd/shared/cache_apptainer/`. The first run of a new container can take a
 while.
+
+### ZarrSmith: container, or conda without one
+
+The ZarrSmith modules (resampling, projection, thresholding, masking, measuring, filtering, tile
+planning, label fusion, and allocating and building the pyramid of the ilastik and Ultrack outputs)
+and the Cellpose module declare both a container and a conda environment, as Nextflow modules
+usually do, and use:
+
+| When | Software |
+| --- | --- |
+| a container engine is enabled (Apptainer, as in `conf/embl_hd.config`) | `ghcr.io/embl-mif/zarrsmith:0.7.0` (ZarrSmith's Dockerfile), and `ghcr.io/embl-mif/cellpose_zarr:4.1.1-zs3` (`containers/cellpose_zarr`) for Cellpose |
+| no container engine | the module's `environment.yml` (ZarrSmith 0.7.0), built by Nextflow; needs `module load Miniforge3` |
+
+Their conda environment is left out when a container engine runs: conda stays enabled on the
+cluster for the conda-only modules, and Nextflow would otherwise build and activate it as well.
+Nextflow does not fall back to conda when an image cannot be pulled: the task fails.
+
+`ZARRSMITH_CONVERSION` always uses its conda environment: the published ZarrSmith image holds the
+core only, without the microscope readers it needs. The image names are set in
+[conf/modules.config](conf/modules.config).
+
+`ILASTIK_ZARR` always runs in `ghcr.io/embl-mif/ilastik_zarrsmith:1.4.2-zs0.7.0` (`containers/ilastik_zarrsmith`):
+ilastik 1.4.2 classifies the tiles, which ZarrSmith reads and writes, so the raw image can be any
+OME-Zarr (NGFF 0.4 or 0.5, zarr v2 or v3).
 
 ## Repository layout
 
@@ -284,7 +308,7 @@ nf-modules/
 
 Containers are published to the GitHub Container Registry (`ghcr.io/embl-mif/`).
 The recipes in [containers/](containers/) (`zarr_tools`, `cellpose_zarr`,
-`multicut_stitching`, `pymif_cpsam`) are built automatically by a GitHub Action.
+`ilastik_zarrsmith`, `multicut_stitching`, `pymif_cpsam`) are built automatically by a GitHub Action.
 The `zarr_tools`, `cellpose_zarr` and `multicut_stitching` recipes are adapted from
 those of the [EMBL Centre for Bioimage Analysis](https://git.embl.org/grp-cba/containers).
 The `zarrsmith` image is built in the [zarrsmith repository](https://github.com/embl-mif/zarrsmith).

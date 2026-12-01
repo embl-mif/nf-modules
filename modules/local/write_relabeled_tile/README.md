@@ -1,6 +1,6 @@
 # WRITE_RELABELED_TILE
 
-Relabels one tile's segmentation with the global multicut mapping and writes its non-overlapping core region into the shared merged OME-Zarr store (created by `PREALLOCATE_ZARR`). Runs once per tile, in parallel.
+Relabels one tile's segmentation with the global multicut mapping and writes its non-overlapping core region into the shared merged OME-Zarr store (created by `ZARRSMITH_ALLOCATE`). Runs once per tile, in parallel.
 
 ## Input
 | Name | Type | Description |

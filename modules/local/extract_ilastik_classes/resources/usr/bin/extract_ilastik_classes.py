@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read an ilastik .ilp project and print its class count/names as JSON.
-Run upstream of PREALLOCATE_ZARR to resolve --num-channels/--channel-labels.
+Run upstream of ZARRSMITH_ALLOCATE to set the channels (one per class) of the probability store.
 """
 
 import argparse

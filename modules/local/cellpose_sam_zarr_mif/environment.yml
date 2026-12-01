@@ -4,7 +4,6 @@ channels:
   - nodefaults
 dependencies:
   - python=3.12
-  - git
   - pip
   - pip:
       # PyTorch built for CUDA 12.8: the oldest build that runs on every GPU of the cluster,
@@ -13,9 +12,9 @@ dependencies:
       - torch==2.8.0+cu128
       - numpy==2.4.4
       - zarr==3.1.6
-      # ZarrSmith at a commit of branch consolidated_translation (not released yet): read_region,
-      # label writing, infer_downscale_factors. The same commit as the ZarrSmith modules' environment.
-      - "zarrsmith @ git+https://github.com/embl-mif/zarrsmith.git@5fc6bcb52c3393b059c2932121fa45eb672ad20c"
+      # ZarrSmith 0.7.0 from PyPI (the core): read_region, label writing, infer_downscale_factors.
+      # The same release as the ZarrSmith modules' environment.
+      - zarrsmith==0.7.0
       - aiohttp>=3.9,<4
       - requests>=2.32,<3
       - cellpose==4.1.1

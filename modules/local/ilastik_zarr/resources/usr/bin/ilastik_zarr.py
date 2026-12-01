@@ -1,189 +1,157 @@
 #!/usr/bin/env python3
-"""Ilastik headless tile worker. Reads an already-preallocated OME-Zarr
-probability store (see PREALLOCATE_ZARR / EXTRACT_ILASTIK_CLASSES modules) and
-writes ilastik predictions into it, tile by tile, over a given timepoint range.
+"""ilastik tile worker of ILASTIK_ZARR: reads one tile of an OME-Zarr image (with a margin) per
+timepoint, runs an ilastik pixel-classification project on them, and writes the probabilities of
+the tile's core into an existing probability store (made by ZARRSMITH_ALLOCATE).
+
+Runs in the ZarrSmith environment of the ilastik_zarrsmith image: ZarrSmith reads and writes the
+OME-Zarr stores (any NGFF version, zarr v2 or v3, sharded or not), and ilastik, which has its own
+Python, gets the tiles as .npy files through ilastik_bridge.py, started once per task.
+
+Writes are safe in parallel: each task writes only its core (up to where the next tile starts), and
+the core must cover whole chunks (or shards) of the output, which is checked before ilastik runs.
 """
 
 import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
 
 import numpy as np
 import zarr
-import vigra
 
-from ilastik import app
-from ilastik.applets.dataSelection.opDataSelection import PreloadedArrayDatasetInfo
+import zarrsmith.microscope_manager as mm
+from zarrsmith.utils.write_image_region import check_region_aligned
 
-from ilp_utils import extract_ilp_classes, inspect_ilp
-from zarr_tile_utils import parse_optional_int, validate_grid_alignment, expand_and_crop_halo
+SPATIAL = "zyx"
 
 
-def process_single_tile(t_index,in_store, out_store, shell, args, is_2d_model, halo, n_classes):
-    """read one tile from in_store, run ilastik on it, crop off the halo, write into out_store."""
-    if in_store.ndim != 5:
-        raise ValueError(
-            f"This worker expects a 5D (t, c, z, y, x) input array, got shape {in_store.shape}."
-        )
-    shape_t, shape_c, shape_z, shape_y, shape_x = in_store.shape
+def optional_int(value):
+    return None if value in (None, "", "None", "null") else int(float(value))
 
-    y_min = args.y_min if args.y_min is not None else 0
-    y_max = args.y_max if args.y_max is not None else shape_y
-    x_min = args.x_min if args.x_min is not None else 0
-    x_max = args.x_max if args.x_max is not None else shape_x
-    z_min = args.z_min if args.z_min is not None else 0
-    z_max = args.z_max if args.z_max is not None else shape_z
-    t_index = int(t_index)
 
-    if not (0 <= z_min < z_max <= shape_z):
-        raise ValueError(f"Bad z range [{z_min}, {z_max}) for extent {shape_z}.")
-    if not (0 <= y_min < y_max <= shape_y):
-        raise ValueError(f"Bad y range [{y_min}, {y_max}) for extent {shape_y}.")
-    if not (0 <= x_min < x_max <= shape_x):
-        raise ValueError(f"Bad x range [{x_min}, {x_max}) for extent {shape_x}.")
+def bridge(ilastik_python, *args):
+    """Run ilastik_bridge.py with ilastik's own Python (it sits next to this script)."""
+    script = str(Path(__file__).resolve().with_name("ilastik_bridge.py"))
+    return subprocess.run([ilastik_python, script, *args], check=True, stdout=subprocess.PIPE, text=True).stdout
 
-    validate_grid_alignment(
-        offsets=(z_min, y_min, x_min),
-        tile_shapes=(z_max - z_min, y_max - y_min, x_max - x_min),
-        zarr_array=out_store,
-        axis_names=("z", "y", "x")
-    )
 
-    z_halo_voxels = 0 if is_2d_model else halo
-
-    read, crop = expand_and_crop_halo(
-        bounds={"z": (z_min, z_max), "y": (y_min, y_max), "x": (x_min, x_max)},
-        halo_per_axis={"z": z_halo_voxels, "y": halo, "x": halo},
-        shapes={"z": shape_z, "y": shape_y, "x": shape_x},
-    )
-
-    in_read_slices = (
-        slice(t_index, t_index + 1),
-        slice(args.c_index, args.c_index + 1),
-        read["z"], read["y"], read["x"],
-    )
-
-    raw_chunk = np.ascontiguousarray(in_store[in_read_slices])
-
-    tagged_chunk = vigra.taggedView(raw_chunk, "tczyx")
-    role_data = [{"Raw Data": PreloadedArrayDatasetInfo(preloaded_array=tagged_chunk)}]
-    predictions = shell.workflow.batchProcessingApplet.run_export(role_data, export_to_array=True)
-    prob_chunk = np.asarray(predictions[0])
-
-    expected_spatial = (
-        read["z"].stop - read["z"].start,
-        read["y"].stop - read["y"].start,
-        read["x"].stop - read["x"].start,
-    )
-
-    prob_shape = list(prob_chunk.shape)
-    cand_channel_axes = [i for i, s in enumerate(prob_shape) if s == n_classes]
-
-    matching_c_axis = None
-    for c_idx in cand_channel_axes:
-        rem_shape = tuple(s for i, s in enumerate(prob_shape) if i != c_idx)
-        if len(rem_shape) == 4 and rem_shape[0] == 1:
-            rem_shape = rem_shape[1:]
-
-        if rem_shape == expected_spatial:
-            matching_c_axis = c_idx
-            break
-
-    if matching_c_axis is None:
-        raise ValueError(
-            f"Unable to safely identify channel axis in Ilastik export shape {prob_chunk.shape}. "
-            f"Expected spatial shape {expected_spatial} for {n_classes} classes."
-        )
-
-    if prob_chunk.ndim == 5 and prob_chunk.shape[0] == 1 and matching_c_axis != 0:
-        prob_chunk = prob_chunk[0]
-        matching_c_axis -= 1
-
-    if matching_c_axis != 0:
-        prob_chunk = np.moveaxis(prob_chunk, matching_c_axis, 0)
-
-    if prob_chunk.ndim != 4:
-        raise ValueError(
-            f"Expected a 4D (c, z, y, x) prediction after reordering, got {prob_chunk.shape}."
-        )
-
-    cropped_probs = prob_chunk[(slice(None), crop["z"], crop["y"], crop["x"])]
-
-    expected_write = (n_classes, z_max - z_min, y_max - y_min, x_max - x_min)
-    if cropped_probs.shape != expected_write:
-        raise ValueError(
-            f"Cropped prediction has shape {cropped_probs.shape}, expected {expected_write}."
-        )
-
-    if out_store.dtype == np.uint8 and cropped_probs.dtype != np.uint8:
-        cropped_probs = np.rint(np.clip(cropped_probs, 0, 1) * 255).astype(np.uint8)
-
-    write_slices = (
-        slice(t_index, t_index + 1),
-        slice(None),
-        slice(z_min, z_max),
-        slice(y_min, y_max),
-        slice(x_min, x_max),
-    )
-    out_store[write_slices] = cropped_probs[np.newaxis, ...]
-    print(f"[Worker] Finished Tile T:{t_index} Z:[{z_min}:{z_max}] Y:[{y_min}:{y_max}] X:[{x_min}:{x_max}]")
+def output_level0(path):
+    """The level-0 array of the probability store, and its axes."""
+    root = zarr.open_group(path, mode="r+")
+    attrs = root.attrs.asdict()
+    multiscales = (attrs.get("ome") or attrs).get("multiscales") or [{}]
+    dataset = (multiscales[0].get("datasets") or [{"path": "0"}])[0]["path"]
+    axes = "".join(a["name"] if isinstance(a, dict) else str(a) for a in multiscales[0].get("axes", [])) or "tczyx"
+    return root[dataset], axes.lower()
 
 
 def main():
-    """cli entrypoint: run ilastik tile by tile over the given time range, against an
-    already-preallocated output store (see PREALLOCATE_ZARR)."""
-    parser = argparse.ArgumentParser(description="Ilastik headless tile worker.")
-    parser.add_argument("--input-zarr", required=True, help="Path to input raw Zarr store")
-    parser.add_argument("--output-zarr", required=True,
-                         help="Path to the output probability Zarr store. Must already exist "
-                              "-- see PREALLOCATE_ZARR.")
-    parser.add_argument("--project", required=True, help="Path to Ilastik project file (.ilp)")
-    parser.add_argument("--t-min", type=parse_optional_int, default=None,
-                         help="First timepoint index to process (inclusive). Defaults to 0.")
-    parser.add_argument("--t-max", type=parse_optional_int, default=None,
-                         help="Last timepoint index to process (exclusive). Defaults to full extent.")
-    parser.add_argument("--c-index", type=int, default=0, help="Input channel index fed to Ilastik")
-    parser.add_argument("--z-min", type=parse_optional_int, default=None, help="Min Z index")
-    parser.add_argument("--z-max", type=parse_optional_int, default=None, help="Max Z index")
-    parser.add_argument("--y-min", type=parse_optional_int, default=None, help="Min Y index (defaults to 0)")
-    parser.add_argument("--y-max", type=parse_optional_int, default=None, help="Max Y index (defaults to full height)")
-    parser.add_argument("--x-min", type=parse_optional_int, default=None, help="Min X index (defaults to 0)")
-    parser.add_argument("--x-max", type=parse_optional_int, default=None, help="Max X index (defaults to full width)")
-    parser.add_argument("--halo", type=parse_optional_int, default=None, help="Halo pixel size")
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--input-zarr", required=True, help="Raw OME-Zarr image")
+    p.add_argument("--output-zarr", required=True, help="Probability OME-Zarr made by ZARRSMITH_ALLOCATE")
+    p.add_argument("--project", required=True, help="ilastik project (.ilp)")
+    p.add_argument("--ilastik-python", required=True, help="ilastik's own Python, e.g. /opt/ilastik-1.4.2-Linux/bin/python3")
+    p.add_argument("--level", type=optional_int, default=0, help="Pyramid level of the tile bounds (only 0)")
+    p.add_argument("--c-index", type=int, default=0, help="Input channel given to ilastik")
+    p.add_argument("--t-min", type=optional_int, help="First timepoint (default 0)")
+    p.add_argument("--t-max", type=optional_int, help="Last timepoint, exclusive (default: all)")
+    for ax in SPATIAL:
+        p.add_argument(f"--{ax}-min", type=optional_int, help=f"Tile start along {ax} (default 0)")
+        p.add_argument(f"--{ax}-max", type=optional_int, help=f"Tile end along {ax}, exclusive (default: the end)")
+        p.add_argument(f"--{ax}-core-max", type=optional_int,
+                       help=f"End of the part this tile writes along {ax} (the next tile's start; default: the tile end)")
+    p.add_argument("--halo", type=optional_int, help="Margin read around the tile (default: from the project's features)")
+    p.add_argument("--workdir", default=None, help="Folder for the .npy tiles (default: a temporary folder here)")
+    args = p.parse_args()
 
-    args = parser.parse_args()
+    if args.level not in (None, 0):
+        sys.exit(f"ILASTIK_ZARR: tiles of level {args.level} are not supported; plan the tiles at level 0.")
 
-    in_root = zarr.open(args.input_zarr, mode="r")
-    in_store = in_root["0"] if isinstance(in_root, zarr.hierarchy.Group) and "0" in in_root else in_root
+    info = json.loads(bridge(args.ilastik_python, "inspect", "--project", args.project).strip().splitlines()[-1])
+    n_classes, is_2d = len(info["classes"]), info["is_2d"]
+    halo = args.halo if args.halo is not None else info["halo"]
+    print(f"[worker] {n_classes} classes {info['classes']}, 2D features: {is_2d}, margin {halo} voxel(s)", flush=True)
 
-    out_root = zarr.open(args.output_zarr, mode="r+")
-    out_store = out_root["0"] if isinstance(out_root, zarr.hierarchy.Group) and "0" in out_root else out_root
+    raw = mm.ZarrManager(args.input_zarr, mode="r")
+    in_axes = "".join(raw.metadata["axes"]).lower()
+    shape = dict(zip(in_axes, raw.data[0].shape))
+    out, out_axes = output_level0(args.output_zarr)
+    out_shape = dict(zip(out_axes, out.shape))
+    if out_shape.get("c") != n_classes:
+        sys.exit(f"ILASTIK_ZARR: the output store has {out_shape.get('c')} channel(s) but the project has "
+                 f"{n_classes} classes; it was allocated from another project.")
 
-    is_2d_model, auto_halo = inspect_ilp(args.project)
-    halo = args.halo if args.halo is not None else auto_halo
+    # the tile, and the part of it this task writes (its core)
+    bounds, core = {}, {}
+    for ax in SPATIAL:
+        if ax not in in_axes:
+            continue
+        lo = getattr(args, f"{ax}_min") or 0
+        hi = getattr(args, f"{ax}_max") if getattr(args, f"{ax}_max") is not None else shape[ax]
+        if not 0 <= lo < hi <= shape[ax]:
+            sys.exit(f"ILASTIK_ZARR: bad {ax} range [{lo}, {hi}) for an image of {shape[ax]}.")
+        core_hi = getattr(args, f"{ax}_core_max")
+        bounds[ax], core[ax] = (lo, hi), (lo, hi if core_hi is None else min(core_hi, hi))
+    n_t = shape.get("t", 1)
+    t0 = args.t_min or 0
+    t1 = args.t_max if args.t_max is not None else n_t
+    if not 0 <= t0 < t1 <= n_t:
+        sys.exit(f"ILASTIK_ZARR: bad t range [{t0}, {t1}) for {n_t} timepoint(s).")
 
-    n_classes = len(extract_ilp_classes(args.project))
-    if out_store.shape[1] != n_classes:
-        raise ValueError(
-            f"Output store has {out_store.shape[1]} channels but the project has "
-            f"{n_classes} classes -- it was built from a different .ilp."
-        )
-    print(f"[Worker] {n_classes} classes, halo={halo}, 2D features={is_2d_model}")
+    def out_index(t):
+        return tuple(slice(t, t + 1) if ax == "t" else slice(None) if ax == "c" else slice(*core[ax])
+                     for ax in out_axes)
 
-    print("[Worker] Initializing Ilastik Headless Shell...")
-    ilastik_args = app.parse_args([])
-    ilastik_args.headless = True
-    ilastik_args.project = args.project
-    shell = app.main(ilastik_args)
+    # parallel tasks must not share a chunk: refuse before running ilastik
+    check_region_aligned(out, out_index(t0), axes=out_axes, level=0)
 
-    shape_t = in_store.shape[0]
-    t_start = args.t_min if args.t_min is not None else 0
-    t_end = args.t_max if args.t_max is not None else shape_t
+    margin = {ax: (0 if (is_2d and ax == "z") else halo) for ax in bounds}
+    workdir = Path(args.workdir or tempfile.mkdtemp(prefix="ilastik_tiles_", dir="."))
+    workdir.mkdir(parents=True, exist_ok=True)
+    jobs, crops = [], {}
+    for t in range(t0, t1):
+        selection = {ax: bounds[ax] for ax in bounds}
+        if "t" in in_axes:
+            selection["t"] = t
+        if "c" in in_axes:
+            selection["c"] = args.c_index
+        region = raw.read_region(0, halo=margin, **selection)
+        block = region.data
+        for ax in "tczyx":  # ilastik gets (t, c, z, y, x), with axes of 1 where the image has none
+            if ax not in region.axes:
+                block = np.expand_dims(block, axis="tczyx".index(ax))
+        crop = dict(zip(region.axes, region.crop))
+        crops[t] = tuple(slice(crop[ax].start + (core[ax][0] - bounds[ax][0]),
+                               crop[ax].start + (core[ax][1] - bounds[ax][0])) if ax in core else slice(None)
+                         for ax in SPATIAL)
+        tile_in, tile_out = workdir / f"t{t}_in.npy", workdir / f"t{t}_out.npy"
+        np.save(tile_in, np.ascontiguousarray(block))
+        jobs.append({"input": str(tile_in), "output": str(tile_out), "t": t})
+    (workdir / "jobs.json").write_text(json.dumps(jobs))
 
-    if not (0 <= t_start < t_end <= shape_t):
-        raise ValueError(f"Bad t range [{t_start}, {t_end}) for extent {shape_t}.")
+    print(f"[worker] ilastik on {len(jobs)} timepoint(s) of tile {bounds}, writing {core}", flush=True)
+    subprocess.run([args.ilastik_python, str(Path(__file__).resolve().with_name("ilastik_bridge.py")), "run",
+                    "--project", args.project, "--jobs", str(workdir / "jobs.json")], check=True)
 
-    for t_index in range(t_start, t_end):
-        process_single_tile(t_index, in_store, out_store, shell, args, is_2d_model, halo, n_classes)
-    print(f"[Worker] Finished all {t_end - t_start} tile(s).")
+    for job in jobs:
+        t = job["t"]
+        prob = np.load(job["output"])  # (classes, z, y, x) over the read block
+        if "z" not in in_axes:
+            prob = prob[:, 0]
+        prob = prob[(slice(None),) + tuple(crops[t][i] for i, ax in enumerate(SPATIAL) if ax in in_axes)]
+        if out.dtype == np.uint8 and prob.dtype != np.uint8:
+            prob = np.rint(np.clip(prob, 0, 1) * 255).astype(np.uint8)
+        data = prob.astype(out.dtype, copy=False)
+        if "t" in out_axes:
+            data = data[np.newaxis]
+        out[out_index(t)] = data
+        os.remove(job["input"])
+        os.remove(job["output"])
+        print(f"[worker] wrote t={t} {core}", flush=True)
+
 
 if __name__ == "__main__":
     main()
