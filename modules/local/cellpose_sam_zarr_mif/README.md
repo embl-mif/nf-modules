@@ -12,7 +12,7 @@ Reading and writing go through ZarrSmith. The module runs in the conda environme
 ## Input
 | Name | Type | Description |
 | --- | --- | --- |
-| `meta` | val | Sample map (`id`, plus Cellpose options such as `segmentation_channels`, `diameter`, `halo`, `resolution_level`, the ROI `x_min` ... `z_max`, `is_tiled`) |
+| `meta` | val | Sample map (`id`, plus Cellpose options such as `segmentation_channels`, `diameter`, `flow_threshold`, `cellprob_threshold`, `do_3D`, `flow3D_smooth` (sigma of the 3D flow smoothing, with `do_3D`), `halo`, `resolution_level`, the ROI `x_min` ... `z_max`, `is_tiled`) |
 | `local_image` | path | Local OME-Zarr to segment |
 | `image_uri` | val | Path given as a value instead of `local_image` (local paths only: remote stores are not supported) |
 | `pretrained_cellpose_model` | path | Optional custom Cellpose model file |

@@ -1,0 +1,41 @@
+name: "medial_sheet_shape"
+description: "Measure the shape of a curved, sheet-like tissue mask OME-Zarr: medial surface fit, projected and curved area, curved axis lengths, height, bending and aspect ratios, volume and flat-sheet thickness."
+keywords:
+  - shape
+  - morphology
+  - pca
+  - mask
+  - ome-zarr
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information and the settings (medial_* keys, see README.md).
+        e.g. [ id:'sample1', medial_resolution_level:0 ]
+  - mask_zarr:
+      type: directory
+      description: "Tissue mask label OME-Zarr (3D, non-zero = tissue), e.g. from TAPENADE_MASK."
+      pattern: "*.zarr"
+output:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information.
+  - csv:
+      type: file
+      description: "Shape measurements, one row per timepoint."
+      pattern: "*.csv"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "grinic"

@@ -1,0 +1,4 @@
+dataset_id,input,scene_index,channel_names,chromatic_shift,chromatic_shifts,mask_output,labels_output,populations_output
+96h_series_01,/g/mif-hd/shared/data/LSM980/96h_plate.czi,0,C1 C2 C3 DAPI,true,-4 -4 -2 0,,,
+96h_series_02,/g/mif-hd/shared/data/LSM980/96h_plate.czi,1,C1 C2 C3 DAPI,true,-4 -4 -2 0,,,
+96h_series_03,/g/mif-hd/shared/data/LSM980/96h_plate.czi,2,C1 C2 C3 DAPI,false,,/g/mif-hd/shared/results/96h_series_03_mask.ome.zarr,,

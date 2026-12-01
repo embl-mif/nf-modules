@@ -69,6 +69,7 @@ override any parameter on the command line (`--<parameter> <value>`).
 | Convert, segment tile by tile, and extract per-object features (organoid FACS-style analysis) | [organo_cyte](workflows/organo_cyte/README.md) |
 | Do the above on images resampled to a new pixel size | [resample_organo_cyte](workflows/resample_organo_cyte/README.md) |
 | Measure features of existing labels against an existing image | [feature_extraction](workflows/feature_extraction/README.md) |
+| Analyse gastruloids cell by cell (LSM980 CZI): tissue mask, 3D nuclei segmentation, intensity correction along z, populations and tissue shape | [gastruloid_sc](workflows/gastruloid_sc/README.md) |
 | Run an ilastik pixel classifier on one OME-Zarr | `ilastik_simple` (see [below](#workflows-without-a-readme)) |
 | Run an ilastik pixel classifier tile by tile on several OME-Zarrs | `ilastik_tile` (see [below](#workflows-without-a-readme)) |
 | Track cells over time with Ultrack | `ultrack` (see [below](#workflows-without-a-readme)) |
@@ -85,6 +86,7 @@ override any parameter on the command line (`--<parameter> <value>`).
 | `organo_cyte` | convert → tiled Cellpose-SAM → label OME-Zarr → features | OME-Zarr, labels, features CSV | yes |
 | `resample_organo_cyte` | convert → resample → tiled Cellpose-SAM → label OME-Zarr → features | OME-Zarr, resampled OME-Zarr, labels, features CSV | yes |
 | `feature_extraction` | measure labels against image | features CSV | no |
+| `gastruloid_sc` | convert → chromatic shift → resample → tissue mask → local contrast → tiled 3D Cellpose-SAM → intensity correction → features → size filter → populations; mask → medial-sheet shape; merge | OME-Zarrs, mask, labels, population tables and label images, shape CSV, merged tables | yes |
 | `ilastik_simple` | ilastik pixel classification | probability OME-Zarr | no |
 | `ilastik_tile` | tile → ilastik pixel classification | probability OME-Zarr | no |
 | `ultrack` | Ultrack tracking from probabilities | tracked labels, tracks table, lineage graph | yes |
@@ -282,6 +284,10 @@ Nextflow does not fall back to conda when an image cannot be pulled: the task fa
 `ZARRSMITH_CONVERSION` always uses its conda environment: the published ZarrSmith image holds the
 core only, without the microscope readers it needs. The image names are set in
 [conf/modules.config](conf/modules.config).
+
+`TAPENADE_MASK`, `TAPENADE_LOCAL_CONTRAST` and `TAPENADE_INTENSITY_NORMALIZE` also always use their
+conda environment (tapenade 1.0.2 and the ZarrSmith 0.7.0 core, one environment shared by all three):
+there is no image with tapenade.
 
 `ILASTIK_ZARR` always runs in `ghcr.io/embl-mif/ilastik_zarrsmith:1.4.2-zs0.7.0` (`containers/ilastik_zarrsmith`):
 ilastik 1.4.2 classifies the tiles, which ZarrSmith reads and writes, so the raw image can be any

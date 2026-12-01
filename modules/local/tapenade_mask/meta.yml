@@ -1,0 +1,45 @@
+name: "tapenade_mask"
+description: "Compute a foreground (tissue) mask of one channel of an OME-Zarr image with tapenade's compute_mask and write it as a label OME-Zarr."
+keywords:
+  - zarr
+  - ome-zarr
+  - mask
+  - tapenade
+  - zarrsmith
+tools:
+  - name: "tapenade"
+    description: "Preprocessing and analysis of 3D microscopy images of organoids and embryos."
+    homepage: "https://github.com/GuignardLab/tapenade"
+    tool_dev_url: "https://github.com/GuignardLab/tapenade"
+    licence: ["MIT"]
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information and the mask settings (mask_* keys, see README.md).
+        e.g. [ id:'sample1', mask_channel:'DAPI' ]
+  - input_zarr:
+      type: directory
+      description: "Input OME-Zarr image."
+      pattern: "*.zarr"
+output:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information.
+  - zarr:
+      type: directory
+      description: "Mask label OME-Zarr (uint8, 1 = mask)."
+      pattern: "*.zarr"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "grinic"

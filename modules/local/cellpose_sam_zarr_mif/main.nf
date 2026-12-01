@@ -106,6 +106,8 @@ process CELLPOSE_SAM_ZARR_MIF {
     def flow_threshold_arg = Utils.optionalCliArg("--flow_threshold", meta.flow_threshold)
     def cellprob_threshold_arg = Utils.optionalCliArg("--cellprob_threshold", meta.cellprob_threshold)
     def do_3D_arg = "--do_3D ${meta.do_3D}"
+    // Sigma of the smoothing of the 3D flows; only used with do_3D.
+    def flow3D_smooth_arg = Utils.optionalCliArg("--flow3D_smooth", meta.flow3D_smooth)
     // Tiles are only read at level 0 (LOCAL_LABEL_MATCHER, ZARRSMITH_FUSE_LABELS): no pyramid.
     // Untiled outputs keep a pyramid that follows the source image.
     def num_levels_arg = meta.is_tiled ? "--num-levels 1" : ""
@@ -131,6 +133,7 @@ process CELLPOSE_SAM_ZARR_MIF {
         ${flow_threshold_arg} \
         ${cellprob_threshold_arg} \
         ${do_3D_arg} \
+        ${flow3D_smooth_arg} \
         ${num_levels_arg} \
         ${args}
 
