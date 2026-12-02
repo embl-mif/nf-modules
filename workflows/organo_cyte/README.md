@@ -2,17 +2,16 @@
 
 Converts microscopy datasets to OME-Zarr, tiles each converted image, segments
 every tile with Cellpose-SAM, matches and merges labels across tile borders
-into an intermediate global mask, converts it to a multiscale label OME-Zarr
-with the same metadata as the converted image, and finally measures the labels
-against the converted image, writing one features CSV per dataset.
+into one multiscale label OME-Zarr whose pyramid follows the converted image,
+and finally measures the labels against the converted image, writing one
+features CSV per dataset.
 
 ## Steps
 
 1. `ZARRSMITH_CONVERSION` – convert the input to OME-Zarr (`zarrsmith convert`). Skipped
    if the store already exists.
 2. `TILED_CELLPOSE_SAM_ZARR` (subworkflow) – segment the converted image tile
-   by tile and merge the result into one intermediate label mask, kept only in
-   the Nextflow work directory:
+   by tile and merge the result into the final label OME-Zarr (`labels_output`):
    1. `TILE_CONSTRUCTOR` – plan the tile grid with ZarrSmith (tile sizes, or
       `max_tile_voxels`, and an optional ROI), with every tile's forward neighbours.
    2. `CELLPOSE_SAM_ZARR_MIF` – segment every tile on a GPU. With `-resume`,
@@ -21,12 +20,9 @@ against the converted image, writing one features CSV per dataset.
    3. `LOCAL_LABEL_MATCHER` – match labels between neighbouring tiles.
    4. `LABEL_SOLVER` – solve the label-matching graph into a global mapping.
    5. `ZARRSMITH_FUSE_LABELS` – fuse the tiles into one `uint32` label image with
-      `zarrsmith fuse`, renumbered by the global mapping, its pyramid sampled
+      `zarrsmith fuse-labels`, renumbered by the global mapping, its pyramid sampled
       (never averaged) to follow the source image.
-3. `ZARRSMITH_CONVERSION` (zarr → zarr) – convert the intermediate mask into the
-   final label OME-Zarr (`labels_output_final`) with the metadata of the
-   converted OME-Zarr.
-4. `ZARRSMITH_FEATURE_EXTRACTION` – measure the label OME-Zarr against the
+3. `ZARRSMITH_FEATURE_EXTRACTION` – measure the label OME-Zarr against the
    converted OME-Zarr (`skimage.measure.regionprops`) and write a features CSV.
    Runs per dataset once its labels are complete.
 
@@ -35,7 +31,7 @@ against the converted image, writing one features CSV per dataset.
 One dataset per row. Blank cells fall back to the default listed below. Only
 `input` is mandatory. Paths containing commas must be CSV-quoted. A relative
 `input` is resolved against the CSV's own directory; every output column
-(`output`, `labels_output_final`, `features_output`) must be an **absolute**
+(`output`, `labels_output`, `features_output`) must be an **absolute**
 path, or blank to use the default.
 
 ### General
@@ -49,8 +45,7 @@ path, or blank to use the default.
 
 Convert the input into the OME-Zarr used by every later step. All columns are
 optional; unset ones are not passed to `zarrsmith`, so its own defaults apply. The
-same `num_levels`, `downscale_factor`, `zarr_format`, ... are reused when the final
-label OME-Zarr is built, so labels and image share the pyramid.
+pyramid of the final label OME-Zarr follows that of the converted image.
 
 | CSV column | Default if not set | Description |
 | --- | --- | --- |
@@ -106,14 +101,11 @@ All columns are optional.
 
 | CSV column | Default if not set | Description |
 | --- | --- | --- |
-| `labels_output_final` | `<dataset_id>_merged_mask.ome.zarr` in the work dir | Path of the final label OME-Zarr. Absolute path to keep it. |
+| `labels_output` | `<outdir>/masks/<dataset_id>_merged_mask.ome.zarr` | Path of the final label OME-Zarr. |
 
-The tiles are merged into an *intermediate* label mask (fused by `ZARRSMITH_FUSE_LABELS`) that is
-only kept in the Nextflow work directory. `ZARRSMITH_CONVERSION` (zarr → zarr)
-then converts it into `labels_output_final`, a multiscale label OME-Zarr that
-reuses the conversion settings (axes, scales, pyramid levels, zarr format) of
-the converted image. Do **not** name a CSV column `labels_output`: that would
-be picked up as the intermediate mask location.
+`ZARRSMITH_FUSE_LABELS` writes the merged labels directly to `labels_output`. Their
+pyramid follows the image from `resolution_level` on. An existing store at
+`labels_output` is replaced when the step runs.
 
 ### 3. Feature extraction
 
@@ -135,7 +127,7 @@ measured properties and the output column naming.
 ### Example
 
 ```csv
-dataset_id,input,microscope,output,chunk_size,tile_size_x,tile_size_y,tile_overlap,cellpose_diameter,cellpose_channels,do_3D,labels_output_final,channels,features_output
+dataset_id,input,microscope,output,chunk_size,tile_size_x,tile_size_y,tile_overlap,cellpose_diameter,cellpose_channels,do_3D,labels_output,channels,features_output
 sample_01,/g/mif-hd/shared/data/sample_01.ome.tiff,opera,/scratch/user/zarr/sample_01.ome.zarr,1 1 1 512 512,2048,2048,128,30,0,False,/scratch/user/masks/sample_01_mask.ome.zarr,0;1,/scratch/user/features/sample_01.csv
 sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,,,,,,25,0,False,,,
 ```
@@ -145,7 +137,7 @@ sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,,,,,,25,0,False,,,
 | Parameter | Default | Purpose |
 | --- | --- | --- |
 | `--input_csv` | – (required) | Input CSV. |
-| `--outdir` | `results` | Base directory for the default features CSV (`<outdir>/measurements`). |
+| `--outdir` | `results` | Base directory for the default label OME-Zarr (`<outdir>/masks`) and features CSV (`<outdir>/measurements`). |
 | `--resolution_level` | `0` | Pyramid level for tiling/segmentation when a row has none. |
 | `--intensity_resolution_level` | `0` | Pyramid level for feature extraction on the image when a row has none. |
 | `--labels_resolution_level` | `0` | Pyramid level for feature extraction on the mask when a row has none. |
