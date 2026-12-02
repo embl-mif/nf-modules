@@ -11,7 +11,10 @@
 
 set -euo pipefail
 
+# Load Nextflow, and Miniforge: the conversion runs in a conda environment that Nextflow builds
+# on the fly; without conda it fails with "conda: command not found".
 module load Nextflow/25.10.1
+module load Miniforge3/24.1.2-0
 
 cd "/scratch/$USER/conv_cellpose" # <---------- MODIFY IF NEEDED
 
