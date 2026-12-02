@@ -3,7 +3,7 @@
 store (foreground+contours) or Cellpose/SAM instance labels, tracks the
 full timelapse in one job, and writes tracks.csv + a lineage graph. Writes
 segments directly into an already-preallocated OME-Zarr level 0 (see
-PREALLOCATE_ZARR / POPULATE_PYRAMID modules).
+ZARRSMITH_ALLOCATE / ZARRSMITH_PYRAMID modules).
 API reference: https://royerlab.github.io/ultrack/api.html
 """
 import sys
@@ -48,7 +48,7 @@ def _load_time_sliced(path: str, channel: int, t_min: int, t_max: int):
 
 def _write_segments_to_preallocated(segments: np.ndarray, output_path: str):
     """Write ultrack's raw label array into level 0 of an already-preallocated
-    OME-Zarr store (see PREALLOCATE_ZARR). Reshapes to 5D tczyx to match the
+    OME-Zarr store (see ZARRSMITH_ALLOCATE). Reshapes to 5D tczyx to match the
     store's convention, then writes the whole array in one shot."""
     ndim = segments.ndim
     if ndim == 3:
@@ -64,7 +64,7 @@ def _write_segments_to_preallocated(segments: np.ndarray, output_path: str):
     if out_store.shape != segments.shape:
         raise ValueError(
             f"Preallocated store has shape {out_store.shape}, but ultrack produced "
-            f"segments of shape {segments.shape}. Was PREALLOCATE_ZARR run with the "
+            f"segments of shape {segments.shape}. Was ZARRSMITH_ALLOCATE run with the "
             f"wrong num_channels or dimensions?"
         )
 
@@ -117,7 +117,7 @@ def main():
     parser.add_argument("--output-graph", type=str, required=True,
                          help=".npy path for the lineage/division graph -- maps each track id to its parent(s).")
     parser.add_argument("--output-segments-zarr", type=str, required=True,
-                         help="Path to the segments OME-Zarr store. Must already exist -- see PREALLOCATE_ZARR.")
+                         help="Path to the segments OME-Zarr store. Must already exist -- see ZARRSMITH_ALLOCATE.")
     parser.add_argument("--overwrite", choices=["all", "links", "solutions", "none"], default="none")
 
     args = parser.parse_args()

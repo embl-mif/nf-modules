@@ -1,0 +1,20 @@
+name: tapenade
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  # tapenade needs Python >= 3.10 at runtime (it uses `int | float`), although it declares >= 3.9.
+  - python=3.12
+  - pip
+  - pip:
+      # tapenade 1.0.2 from PyPI, for `tapenade.preprocessing` (compute_mask,
+      # local_contrast_enhancement, normalize_intensity). Its requirements also bring napari plugins
+      # (qtpy, magicgui), which are installed but never imported here. Every tapenade module
+      # (TAPENADE_MASK, TAPENADE_LOCAL_CONTRAST, TAPENADE_INTENSITY_NORMALIZE) has this same file,
+      # so Nextflow builds one environment for all of them.
+      - tapenade==1.0.2
+      # Imported by tapenade.preprocessing but not declared by tapenade 1.0.2.
+      - ensure==1.0.4
+      # ZarrSmith 0.7.0, the core, reads the images and writes the OME-Zarr outputs: the same
+      # release as the other ZarrSmith modules.
+      - zarrsmith==0.7.0

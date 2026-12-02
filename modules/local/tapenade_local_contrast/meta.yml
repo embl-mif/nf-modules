@@ -1,0 +1,49 @@
+name: "tapenade_local_contrast"
+description: "Enhance the local contrast of one channel of an OME-Zarr image inside a mask with tapenade's local_contrast_enhancement, and append it as a new channel."
+keywords:
+  - zarr
+  - ome-zarr
+  - contrast
+  - tapenade
+  - zarrsmith
+tools:
+  - name: "tapenade"
+    description: "Preprocessing and analysis of 3D microscopy images of organoids and embryos."
+    homepage: "https://github.com/GuignardLab/tapenade"
+    tool_dev_url: "https://github.com/GuignardLab/tapenade"
+    licence: ["MIT"]
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information and the contrast settings (contrast_* keys, see README.md).
+        e.g. [ id:'sample1', contrast_channel:'DAPI' ]
+  - input_zarr:
+      type: directory
+      description: "Input OME-Zarr image."
+      pattern: "*.zarr"
+  - mask_zarr:
+      type: directory
+      description: "Mask label OME-Zarr of the same image (non-zero = mask), e.g. from TAPENADE_MASK."
+      pattern: "*.zarr"
+output:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information.
+  - zarr:
+      type: directory
+      description: "OME-Zarr with every input channel plus the enhanced one (<channel>_enhanced)."
+      pattern: "*.zarr"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "grinic"

@@ -3,9 +3,18 @@ process CELLPOSE_SAM_ZARR_MIF {
     label "process_high"
     label "gpu"
 
-    // Catch GPU OOM errors
+    // Retry GPU OOM / GPU init errors, and jobs killed for host memory or time (137, 140):
+    // each retry doubles memory and time. This replaces base.config's
+    // errorStrategy, so the exit codes it retries have to be listed here too.
     // FIXME: Also add retries for out of time
     errorStrategy {
+        if (task.exitStatus in [137, 140]) {
+            log.warn(
+                "Retrying ${task.process} [${task.tag}] attempt ${task.attempt}/${task.maxRetries + 1} " +
+                "(cause=HOST_OOM_OR_TIME, exit=${task.exitStatus}, jobId=${task.native_id}, workDir=${task.workDir})"
+            )
+            return 'retry'
+        }
         def errFile = new File("${task.workDir}/.command.err")
         def stderr = errFile.exists() ? errFile.text : ""
         def lowered = stderr.toLowerCase()
@@ -53,8 +62,11 @@ process CELLPOSE_SAM_ZARR_MIF {
     }
     maxRetries 2
     
-    // Set up environment
-    container "ghcr.io/embl-mif/cellpose_zarr:4.1.1"
+    // Cellpose-SAM 4.1.1, PyTorch 2.8 (CUDA 12.8) and ZarrSmith 0.7.0: the image
+    // params.cellpose_zarr_container (built from containers/cellpose_zarr) when a container engine is
+    // enabled, otherwise the conda environment in environment.yml (the same packages).
+    container params.cellpose_zarr_container
+    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
     tuple val(meta), path(local_image), val(image_uri)
@@ -94,6 +106,11 @@ process CELLPOSE_SAM_ZARR_MIF {
     def flow_threshold_arg = Utils.optionalCliArg("--flow_threshold", meta.flow_threshold)
     def cellprob_threshold_arg = Utils.optionalCliArg("--cellprob_threshold", meta.cellprob_threshold)
     def do_3D_arg = "--do_3D ${meta.do_3D}"
+    // Sigma of the smoothing of the 3D flows; only used with do_3D.
+    def flow3D_smooth_arg = Utils.optionalCliArg("--flow3D_smooth", meta.flow3D_smooth)
+    // Tiles are only read at level 0 (LOCAL_LABEL_MATCHER, ZARRSMITH_FUSE_LABELS): no pyramid.
+    // Untiled outputs keep a pyramid that follows the source image.
+    def num_levels_arg = meta.is_tiled ? "--num-levels 1" : ""
     def args = task.ext.args ?: ''
 
     """
@@ -116,6 +133,8 @@ process CELLPOSE_SAM_ZARR_MIF {
         ${flow_threshold_arg} \
         ${cellprob_threshold_arg} \
         ${do_3D_arg} \
+        ${flow3D_smooth_arg} \
+        ${num_levels_arg} \
         ${args}
 
     ${Utils.shellLinkOutput(output_zarr)}

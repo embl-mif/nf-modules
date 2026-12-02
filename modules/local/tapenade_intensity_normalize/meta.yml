@@ -1,0 +1,55 @@
+name: "tapenade_intensity_normalize"
+description: "Correct the intensity loss with depth of the channels of an OME-Zarr image against a reference channel with tapenade's normalize_intensity, inside a mask, and write them as a float32 OME-Zarr."
+keywords:
+  - zarr
+  - ome-zarr
+  - intensity
+  - normalization
+  - attenuation
+  - tapenade
+  - zarrsmith
+tools:
+  - name: "tapenade"
+    description: "Preprocessing and analysis of 3D microscopy images of organoids and embryos."
+    homepage: "https://github.com/GuignardLab/tapenade"
+    tool_dev_url: "https://github.com/GuignardLab/tapenade"
+    licence: ["MIT"]
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information and the settings (normalize_* keys, see README.md).
+        e.g. [ id:'sample1', normalize_wavelengths:'647;555;488;405' ]
+  - input_zarr:
+      type: directory
+      description: "Input OME-Zarr image (3D)."
+      pattern: "*.zarr"
+  - mask_zarr:
+      type: directory
+      description: "Mask label OME-Zarr of the same image (non-zero = mask), e.g. from TAPENADE_MASK."
+      pattern: "*.zarr"
+  - labels_zarr:
+      type: directory
+      description: "Optional cell label OME-Zarr of the same image, or assets/NO_LABELS_ZARR."
+      pattern: "*"
+output:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information.
+  - zarr:
+      type: directory
+      description: "Corrected float32 OME-Zarr, NaN outside the mask."
+      pattern: "*.zarr"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "grinic"

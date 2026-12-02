@@ -1,7 +1,13 @@
 process ZARRSMITH_CLEAN_CHANNEL {
     tag "${meta.id}"
     label 'process_high'
-    container 'ghcr.io/embl-mif/zarrsmith:0.6.6'
+    // `zarrsmith mask` (ZarrSmith 0.7.0): the image params.zarrsmith_container (conf/modules.config)
+    // when a container engine is enabled (Apptainer on the EMBL cluster), otherwise the conda
+    // environment in environment.yml. Conda is left out under a container engine: Nextflow would
+    // otherwise build and activate the environment as well, since conda stays enabled for the
+    // conda-only modules (ZARRSMITH_CONVERSION).
+    container params.zarrsmith_container
+    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
     tuple val(meta), path(intensity_zarr), path(labels_zarr)
@@ -31,11 +37,12 @@ process ZARRSMITH_CLEAN_CHANNEL {
         fi
         mkdir -p "\$(dirname "\$out")"
 
-        create_zarrsmith_clean_channel.py \
-            --intensity "${intensity_zarr}" \
-            --labels "${labels_zarr}" \
-            --output "${output_zarr}" \
-            --channel ${meta.clean_channel}
+        # every channel, plus <channel>_clean: the channel zeroed outside the labels
+        zarrsmith mask \
+            -i "${intensity_zarr}" \
+            -l "${labels_zarr}" \
+            -z "${output_zarr}" \
+            -c ${shellQuote(meta.clean_channel)}
     fi
 
     if [ ! -e ${shellQuote(output_zarr)}/zarr.json ] && [ ! -e ${shellQuote(output_zarr)}/.zgroup ]; then
