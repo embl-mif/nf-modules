@@ -15,9 +15,9 @@ plane of the reference (+- `width` planes). The reference channel itself can be 
 
 Optionally (--smooth_channels), a corrected channel is also written smoothed, as an extra channel
 `<channel><smooth_suffix>` (default `C1_blurred`) after the corrected ones: a Gaussian of
---smooth_sigma voxels averaged over the valid (non-NaN, i.e. masked) voxels only, NaN outside the
-mask, per timepoint (the masked smoothing the per-cell quantification of the gastruloid analysis
-applies to C1 before measuring it).
+--smooth_sigma voxels (one for all, or one per smoothed channel) averaged over the valid (non-NaN,
+i.e. masked) voxels only, NaN outside the mask, per timepoint (the masked smoothing the per-cell
+quantification of the gastruloid analysis applies to C1 before measuring it).
 
 Computed once, at --level, one timepoint at a time, on the mask and labels at that level (the
 level of the same shape, else the finest level resized with nearest neighbour). The other pyramid
@@ -84,8 +84,10 @@ def parse_args():
                         help="Corrected channels also written smoothed, as extra channels named "
                              "<channel><smooth_suffix>, by name or index, separated by ';' or ','. "
                              "Default: none.")
-    parser.add_argument("--smooth_sigma", type=float, default=1.0,
-                        help="Sigma of the masked Gaussian smoothing, in voxels of --level. Default: 1.")
+    parser.add_argument("--smooth_sigma", default="1",
+                        help="Sigma of the masked Gaussian smoothing, in voxels of --level: one value for "
+                             "every channel of --smooth_channels, or one per channel, in the same order, "
+                             "separated by ';' or ','. Default: 1.")
     parser.add_argument("--smooth_suffix", default="_blurred",
                         help="Suffix of the smoothed channels' names. Default: _blurred.")
     return parser.parse_args()
@@ -145,6 +147,25 @@ def parse_wavelengths(text, names, n_channels):
                  "or channel=wavelength pairs.")
         result = [value(v) for v in values]
     return result
+
+
+def parse_smooth_sigmas(text, n_smooth):
+    """Sigma of every smoothed channel, in their order: one value for all, or one per channel."""
+    sigmas = []
+    for token in (t for t in re.split(r"[;,\s]+", text.strip()) if t):
+        try:
+            sigma = float(token)
+        except ValueError:
+            fail(f"invalid --smooth_sigma value {token!r}: use numbers separated by ';' or ','.")
+        if not (np.isfinite(sigma) and sigma > 0):
+            fail(f"invalid --smooth_sigma value {token!r}: it must be positive.")
+        sigmas.append(sigma)
+    if len(sigmas) == 1:
+        return sigmas * n_smooth
+    if len(sigmas) != n_smooth:
+        fail(f"{len(sigmas)} --smooth_sigma value(s) given for {n_smooth} smoothed channel(s): give one "
+             "per channel of --smooth_channels, or a single one for all.")
+    return sigmas
 
 
 def nearest_resize(array, shape, axes):
@@ -255,8 +276,7 @@ def main():
     for s in smooth:
         if s not in channels:
             fail(f"channel {label_of(s)} is smoothed but not corrected: add it to the corrected channels.")
-    if smooth and args.smooth_sigma <= 0:
-        fail("--smooth_sigma must be positive.")
+    smooth_sigmas = parse_smooth_sigmas(args.smooth_sigma, len(smooth))
     wavelengths = parse_wavelengths(args.wavelengths, names, n_channels)
     if all(w is None for w in wavelengths):
         print("WARNING: no wavelengths given: the reference is used without a per-wavelength power "
@@ -303,14 +323,14 @@ def main():
     outputs = [(label_of(c), color_of(c), stack_t(corrected[c])) for c in channels]
     del corrected
     by_index = dict(zip(channels, outputs))
-    for s in smooth:
+    for s, sigma in zip(smooth, smooth_sigmas):
         name, color, array = by_index[s]
         smoothed_name = f"{name}{args.smooth_suffix}"
         if smoothed_name in [n for n, _, _ in outputs]:
             fail(f"the smoothed channel {smoothed_name!r} has the name of another channel.")
-        print(f"Level {args.level}: smoothing {name} (masked Gaussian, sigma {args.smooth_sigma:g}) "
+        print(f"Level {args.level}: smoothing {name} (masked Gaussian, sigma {sigma:g}) "
               f"-> {smoothed_name}", flush=True)
-        frames = [masked_gaussian(frame_of(array, t), args.smooth_sigma) for t in range(n_t)]
+        frames = [masked_gaussian(frame_of(array, t), sigma) for t in range(n_t)]
         outputs.append((smoothed_name, color, stack_t(frames)))
 
     # An image without a channel axis gets one when it is written with smoothed channels.
@@ -356,9 +376,9 @@ def main():
         "channels": [label_of(c) for c in channels],
         "wavelengths": {label_of(c): wavelengths[c] for c in channels},
         "smoothed": {f"{label_of(s)}{args.smooth_suffix}": {"channel": label_of(s),
-                                                             "sigma": float(args.smooth_sigma),
+                                                             "sigma": sigma,
                                                              "method": "masked gaussian (valid voxels)"}
-                     for s in smooth},
+                     for s, sigma in zip(smooth, smooth_sigmas)},
         "output_channels": [name for name, _, _ in outputs],
         "level": int(args.level),
         "sigma": float(args.sigma),

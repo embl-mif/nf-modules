@@ -31,7 +31,9 @@ along z.
 - **Smoothed channels:** `normalize_smooth_channels` (e.g. `C1`) also writes those corrected
   channels smoothed, as extra channels named `<channel>_blurred` after the corrected ones: a
   Gaussian of `normalize_smooth_sigma` voxels (default 1) averaged over the valid (masked) voxels
-  only, NaN outside the mask. The gastruloid analysis measures C1 this way: measure the image with
+  only, NaN outside the mask. `normalize_smooth_sigma` is one value for all the smoothed channels,
+  or one per channel, in the order of `normalize_smooth_channels` (`C1;C2` with `1;2`); any other
+  number of values is an error. The gastruloid analysis measures C1 this way: measure the image with
   `ZARRSMITH_FEATURE_EXTRACTION` (every channel by default) and classify on `C1_blurred`.
 - **NaN outside the mask:** kept on purpose. Measuring the corrected image with
   `ZARRSMITH_FEATURE_EXTRACTION` (`regionprops` means) then gives NaN for a cell that reaches
@@ -75,7 +77,7 @@ Needs `module load Miniforge3` on the cluster.
 | `normalize_sigma` | `--sigma` | Sigma of the smoothing of the reference, in voxels of the level | `20` |
 | `normalize_width` | `--width` | Planes around the brightest plane used to rescale | `3` |
 | `normalize_smooth_channels` | `--smooth_channels` | Corrected channels also written smoothed, separated by `;` or `,` | none |
-| `normalize_smooth_sigma` | `--smooth_sigma` | Sigma of the masked Gaussian, in voxels of the level | `1` |
+| `normalize_smooth_sigma` | `--smooth_sigma` | Sigma of the masked Gaussian, in voxels of the level: one for all the smoothed channels, or one per channel in the same order, separated by `;` or `,` | `1` |
 | `normalize_smooth_suffix` | `--smooth_suffix` | Suffix of the smoothed channels' names | `_blurred` |
 
 Extra options can be passed with `ext.args`.

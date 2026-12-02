@@ -252,7 +252,7 @@ workflow {
             normalize_sigma            : floatSetting(row, 'normalize_sigma'),
             normalize_width            : intSetting(row, 'normalize_width'),
             normalize_smooth_channels  : setting(row, 'normalize_smooth_channels'),
-            normalize_smooth_sigma     : floatSetting(row, 'normalize_smooth_sigma'),
+            normalize_smooth_sigma     : setting(row, 'normalize_smooth_sigma'),
             normalize_smooth_suffix    : setting(row, 'normalize_smooth_suffix'),
         ]
     }

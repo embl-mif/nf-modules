@@ -207,7 +207,7 @@ the populations, as in the original analysis.
 | `normalize_width` | `3` | Planes around the brightest plane used to rescale. |
 | `normalize_use_labels` | `true` | Average the reference over the nuclei (`false`: over the whole mask). |
 | `normalize_smooth_channels` | `C1` | Corrected channels also written smoothed, as `<channel><normalize_smooth_suffix>` (`C1_blurred`). `none` in a cell (or `--normalize_smooth_channels none`) for no smoothed channel; then classify `C1` instead of `C1_blurred`. |
-| `normalize_smooth_sigma` | `1` | Masked Gaussian of the smoothed channels, in voxels. |
+| `normalize_smooth_sigma` | `1` | Masked Gaussian of the smoothed channels, in voxels: one value for all of them, or one per channel, in the order of `normalize_smooth_channels` (`C1;C2` with `1;2`). Any other number of values is an error. |
 | `normalize_smooth_suffix` | `_blurred` | Suffix of the smoothed channels' names. |
 | `normalized_output` | `<dataset_id>_normalized.ome.zarr` in the work dir | Corrected OME-Zarr (`C1, C2, C3, DAPI, C1_blurred`). |
 
