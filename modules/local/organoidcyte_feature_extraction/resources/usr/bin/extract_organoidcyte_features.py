@@ -20,9 +20,14 @@ background median and standard deviation are written, together with the
 signal-to-background ratio ("sbr_intensity" = mean / background median) and
 the signal-to-noise ratio ("snr_intensity" = (mean - background median) /
 background std).
+
+The images are never loaded whole: the labels are first scanned block by block
+for their bounding boxes, then measured in groups of nearby labels, reading only
+the region around each group. The values do not depend on the grouping.
 """
 
 import argparse
+import itertools
 import math
 import os
 import re
@@ -73,6 +78,26 @@ DEFAULT_INTENSITY_PERCENTILES = "25,75"
 # Width, in multiples of each label's own equivalent radius, of the ring of
 # unlabelled pixels around it used as its local background.
 DEFAULT_BACKGROUND_RADIUS = 5.0
+
+# Block size (z, y, x) used to scan the labels and to group them: labels whose
+# bounding box is centred in the same block are measured together.
+BLOCK_SHAPE = (256, 1024, 1024)
+
+# Label ids below this are looked up in an array indexed by id; above it, with a
+# (slower) binary search that does not depend on the largest id.
+MAX_LOOKUP_ID = 2**27
+
+# Labels whose background crop has more voxels than this are measured one at a
+# time: the distance transform needs tens of bytes per voxel of the crop.
+LARGE_CROP_VOXELS = 64_000_000
+
+# regionprops columns holding image coordinates, which regionprops gives
+# relative to the region it is run on.
+COORDINATE_COLUMN = re.compile(
+    r"(?:bbox|centroid|weighted_centroid|centroid_weighted|BoundingBox|Centroid|WeightedCentroid)-(\d+)(?:_|$)"
+)
+COORDINATE_LIST_COLUMN = re.compile(r"(?:coords|coords_scaled|Coordinates)(?:_|$)")
+SLICE_COLUMN = re.compile(r"(?:slice|Slice)(?:_|$)")
 
 
 def pixel_std_intensity(regionmask: np.ndarray, intensity_image: np.ndarray) -> float:
@@ -230,17 +255,127 @@ def equivalent_radius(area: np.ndarray, ndim: int) -> np.ndarray:
     return (area / unit_ball_volume) ** (1 / ndim)
 
 
-def compact_labels(label_image: np.ndarray) -> np.ndarray:
-    """Return the label image in an integer dtype of at most 4 bytes if possible.
+def positive_ids(label_image: np.ndarray) -> np.ndarray:
+    """Sorted label ids (> 0) present in `label_image`."""
+    if not label_image.size:
+        return np.empty(0, dtype=np.int64)
+    max_label = int(label_image.max())
+    if label_image.dtype.kind in "iu" and max_label < MAX_LOOKUP_ID and label_image.min() >= 0:
+        present = np.zeros(max_label + 1, dtype=bool)
+        for plane in label_image:
+            present[plane] = True
+        ids = np.flatnonzero(present)
+    else:
+        ids = np.unique(label_image)
+    return ids[ids > 0].astype(np.int64)
 
-    Integer labels of up to 4 bytes are kept as they are (no copy). Wider or
-    non-integer labels are cast to int32 when their ids fit, else to int64.
+
+def relabel(label_image: np.ndarray, ids: np.ndarray) -> np.ndarray:
+    """Image with label ids[k] replaced by k + 1 and every other value by 0.
+
+    `ids` must be sorted.
     """
-    if label_image.dtype.kind in "iu" and label_image.dtype.itemsize <= 4:
-        return label_image
-    max_label = int(label_image.max()) if label_image.size else 0
-    target = np.int32 if max_label <= np.iinfo(np.int32).max else np.int64
-    return label_image.astype(target, copy=False)
+    out = np.zeros(label_image.shape, dtype=np.int32)
+    if not len(ids) or not label_image.size:
+        return out
+    max_label = int(label_image.max())
+    use_lookup = label_image.dtype.kind in "iu" and max_label < MAX_LOOKUP_ID and label_image.min() >= 0
+    if use_lookup:
+        lookup = np.zeros(max(max_label, int(ids[-1])) + 1, dtype=np.int32)
+        lookup[ids] = np.arange(1, len(ids) + 1, dtype=np.int32)
+    # Plane by plane: indexing needs a temporary of 8 bytes per pixel.
+    for k, plane in enumerate(label_image):
+        if use_lookup:
+            out[k] = lookup[plane]
+        else:
+            position = np.minimum(np.searchsorted(ids, plane), len(ids) - 1)
+            out[k] = np.where(ids[position] == plane, position + 1, 0)
+    return out
+
+
+def iter_blocks(shape: tuple[int, ...]):
+    """Slices of the blocks of BLOCK_SHAPE that cover an image of `shape`."""
+    block_shape = BLOCK_SHAPE[-len(shape):]
+    starts = [range(0, size, block) for size, block in zip(shape, block_shape)]
+    for corner in itertools.product(*starts):
+        yield tuple(slice(lo, min(lo + block, size)) for lo, block, size in zip(corner, block_shape, shape))
+
+
+def scan_labels(read_labels, shape: tuple[int, ...]) -> pd.DataFrame:
+    """Area and bounding box ("bbox-*", as regionprops) of every label, by increasing label.
+
+    `read_labels(region)` reads the labels of a tuple of slices. One block of
+    the image is in memory at a time.
+    """
+    ndim = len(shape)
+    tables = []
+    for block in iter_blocks(shape):
+        label_image = read_labels(block)
+        ids = positive_ids(label_image)
+        if not len(ids):
+            continue
+        compact = relabel(label_image, ids)
+        del label_image
+        table = {"label": ids, "area": np.bincount(compact.ravel(), minlength=len(ids) + 1)[1:]}
+        slices = ndimage.find_objects(compact)
+        for axis in range(ndim):
+            table[f"bbox-{axis}"] = [s[axis].start + block[axis].start for s in slices]
+            table[f"bbox-{axis + ndim}"] = [s[axis].stop + block[axis].start for s in slices]
+        tables.append(pd.DataFrame(table))
+
+    columns = ["label", "area", *(f"bbox-{i}" for i in range(2 * ndim))]
+    if not tables:
+        return pd.DataFrame({column: np.empty(0, dtype=np.int64) for column in columns})
+    how = {"area": "sum"}
+    how.update({f"bbox-{axis}": "min" for axis in range(ndim)})
+    how.update({f"bbox-{axis + ndim}": "max" for axis in range(ndim)})
+    return pd.concat(tables).groupby("label", sort=True).agg(how).reset_index()[columns]
+
+
+def group_labels(regions: pd.DataFrame, shape: tuple[int, ...], radius_factor: float):
+    """Yield (sorted label ids, region) of the groups of labels to measure together.
+
+    The region (a tuple of slices) contains the bounding box of every label of
+    the group, extended by its background ring. Labels centred in the same
+    block make a group; a label much larger than a block is its own group, so
+    that it does not enlarge the region of others.
+    """
+    ndim = len(shape)
+    block_shape = np.array(BLOCK_SHAPE[-ndim:])
+    labels = regions["label"].to_numpy()
+    bbox_min = regions[[f"bbox-{axis}" for axis in range(ndim)]].to_numpy()
+    bbox_max = regions[[f"bbox-{axis + ndim}" for axis in range(ndim)]].to_numpy()
+    margins = np.ceil(radius_factor * equivalent_radius(regions["area"].to_numpy(dtype=np.float64), ndim))
+    margins = margins.astype(np.int64)[:, None]
+    crop_min = np.maximum(bbox_min - margins, 0)
+    crop_max = np.minimum(bbox_max + margins, shape)
+
+    blocks = (bbox_min + bbox_max) // 2 // block_shape
+    oversized = ((crop_max - crop_min) > 2 * block_shape).any(axis=1)
+    groups = {}
+    for i in range(len(labels)):
+        key = ("label", i) if oversized[i] else tuple(blocks[i])
+        groups.setdefault(key, []).append(i)
+    for members in groups.values():
+        region = tuple(
+            slice(int(lo), int(hi)) for lo, hi in zip(crop_min[members].min(axis=0), crop_max[members].max(axis=0))
+        )
+        yield labels[members], region
+
+
+def shift_coordinates(df: pd.DataFrame, offset: list[int]) -> pd.DataFrame:
+    """Move the coordinate columns of a region starting at `offset` to image coordinates."""
+    ndim = len(offset)
+    for column in df.columns:
+        if match := COORDINATE_COLUMN.match(column):
+            df[column] = df[column] + offset[int(match.group(1)) % ndim]
+        elif COORDINATE_LIST_COLUMN.match(column):
+            df[column] = [coords + np.array(offset) for coords in df[column]]
+        elif SLICE_COLUMN.match(column):
+            df[column] = [
+                tuple(slice(s.start + o, s.stop + o) for s, o in zip(slices, offset)) for slices in df[column]
+            ]
+    return df
 
 
 def measure_local_background(
@@ -257,10 +392,14 @@ def measure_local_background(
     measured on its own, so the rings of nearby labels can overlap and share
     pixels. Pixels of any label are never part of a ring.
 
+    The images must contain the whole crop of every label in `regions` (see
+    group_labels), as far as it lies inside the full image.
+
     `regions` is the structural regionprops table: its "label", "area" and
     "bbox-*" columns give each label's size and bounding box, so the label
     image is not scanned again. Labels are measured on `threads` threads
-    (scipy's distance transform releases the GIL).
+    (scipy's distance transform releases the GIL), except those with a crop of
+    more than LARGE_CROP_VOXELS, which are measured one at a time.
 
     Returns a table of ring sizes ("label", "bg_area") and, for each channel
     in `channel_images`, a table of "label", "bg_median_intensity" and
@@ -273,13 +412,15 @@ def measure_local_background(
     bbox_min = regions[[f"bbox-{axis}" for axis in range(ndim)]].to_numpy()
     bbox_max = regions[[f"bbox-{axis + ndim}" for axis in range(ndim)]].to_numpy()
 
+    margins = np.ceil(max_distances).astype(np.int64)[:, None]
+    crop_min = np.maximum(bbox_min - margins, 0)
+    crop_max = np.minimum(bbox_max + margins, label_image.shape)
+    crops = [tuple(slice(int(lo), int(hi)) for lo, hi in zip(*bounds)) for bounds in zip(crop_min, crop_max)]
+    crop_voxels = np.prod(crop_max - crop_min, axis=1)
+
     def measure_one(i: int) -> tuple[int, list[float], list[float]]:
         label, max_distance = labels[i], max_distances[i]
-        margin = int(np.ceil(max_distance))
-        crop = tuple(
-            slice(max(int(lo) - margin, 0), min(int(hi) + margin, size))
-            for lo, hi, size in zip(bbox_min[i], bbox_max[i], label_image.shape)
-        )
+        crop = crops[i]
         crop_labels = label_image[crop]
         # Distance of every pixel in the crop to the nearest pixel of this label.
         distance = ndimage.distance_transform_edt(crop_labels != label)
@@ -296,11 +437,15 @@ def measure_local_background(
             stds.append(float(np.std(values, dtype=np.float64)))
         return n_pixels, medians, stds
 
-    if threads > 1 and len(labels) > 1:
+    results = [None] * len(labels)
+    small = [i for i in range(len(labels)) if crop_voxels[i] <= LARGE_CROP_VOXELS]
+    if threads > 1 and len(small) > 1:
         with ThreadPoolExecutor(max_workers=threads) as executor:
-            results = list(executor.map(measure_one, range(len(labels))))
-    else:
-        results = [measure_one(i) for i in range(len(labels))]
+            for i, result in zip(small, executor.map(measure_one, small)):
+                results[i] = result
+    for i in range(len(labels)):
+        if results[i] is None:
+            results[i] = measure_one(i)
 
     area_df = pd.DataFrame({"label": labels, "bg_area": np.array([r[0] for r in results], dtype=np.int64)})
     channel_dfs = [
@@ -402,40 +547,81 @@ def measure_intensity(
     return df.rename(columns={col: f"{col}_{suffix}" for col in df.columns if col != "label"})
 
 
-def extract_frame(level_data, indices: dict[int, int | None]) -> np.ndarray:
-    indexer = [slice(None)] * level_data.ndim
-    for axis, value in indices.items():
-        if value is not None:
-            indexer[axis] = value
-    return np.asarray(level_data[tuple(indexer)])
+def read_region(level_data, fixed: dict[int, int], region: tuple[slice, ...]) -> np.ndarray:
+    """Read `region` (over the axes that are not fixed) of one timepoint/channel."""
+    remaining = iter(region)
+    indexer = tuple(fixed[axis] if axis in fixed else next(remaining) for axis in range(level_data.ndim))
+    return np.asarray(level_data[indexer])
 
 
-def match_shape(array: np.ndarray, target_shape: tuple[int, ...]) -> np.ndarray:
-    """Crop/zero-pad `array` at the high end of each axis to `target_shape`.
+def read_padded_region(level_data, fixed: dict[int, int], region: tuple[slice, ...]) -> np.ndarray:
+    """read_region, with zeros where the region lies beyond the end of the array.
 
     Independently-built multiscale pyramids (e.g. ZarrSmith's own converter vs.
     ngff-zarr's to_multiscales, used by Cellpose) can round a coarse level's
     dimensions a pixel or two differently even from the same base image.
-    Mirrors _match_mask_shape in cellpose_sam_zarr.py.
     """
-    if array.shape == target_shape:
-        return array
-    if array.ndim != len(target_shape):
-        raise ValueError(f"Rank mismatch: array shape {array.shape} vs target {target_shape}")
+    sizes = [size for axis, size in enumerate(level_data.shape) if axis not in fixed]
+    inside = tuple(slice(min(s.start, size), min(s.stop, size)) for s, size in zip(region, sizes))
+    if inside == tuple(region):
+        return read_region(level_data, fixed, region)
+    out = np.zeros(tuple(s.stop - s.start for s in region), dtype=level_data.dtype)
+    if all(s.stop > s.start for s in inside):
+        out[tuple(slice(0, s.stop - s.start) for s in inside)] = read_region(level_data, fixed, inside)
+    return out
 
-    adjusted = array
-    for axis, target in enumerate(target_shape):
-        current = adjusted.shape[axis]
-        if current > target:
-            slicer = [slice(None)] * adjusted.ndim
-            slicer[axis] = slice(0, target)
-            adjusted = adjusted[tuple(slicer)]
-        elif current < target:
-            pad_width = [(0, 0)] * adjusted.ndim
-            pad_width[axis] = (0, target - current)
-            adjusted = np.pad(adjusted, pad_width=pad_width, mode="constant", constant_values=0)
 
-    return adjusted
+def measure_group(
+    ids: np.ndarray,
+    region: tuple[slice, ...],
+    read_labels,
+    read_channel,
+    channel_suffixes: list[str],
+    extra_properties: list[str],
+    extra_intensity_properties: list[str],
+    percentiles: list[float],
+    background_radius: float,
+    threads: int,
+) -> pd.DataFrame:
+    """Measure the labels `ids` (sorted), all inside `region`, in every channel.
+
+    `read_labels(region)` and `read_channel(k, region)` read the labels and the
+    k-th measured channel.
+    """
+    label_image = read_labels(region)
+    # Only the labels of this group, numbered from 1.
+    compact = relabel(label_image, ids)
+    df = measure_structural_regions(compact, extra_properties)
+
+    n_channels = len(channel_suffixes)
+    backgrounds = [None] * n_channels
+    channel_images = None
+    if background_radius > 0:
+        # Every channel of the region is held in memory so that each label's
+        # background ring is computed once and measured in all channels.
+        channel_images = [read_channel(k, region) for k in range(n_channels)]
+        compact_label = df["label"].to_numpy()
+        bg_area, backgrounds = measure_local_background(
+            label_image, channel_images, df.assign(label=ids[compact_label - 1]), background_radius, threads
+        )
+        for table in (bg_area, *backgrounds):
+            table["label"] = compact_label
+        df = df.merge(bg_area, on="label", how="left")
+    del label_image
+
+    for k in range(n_channels):
+        intensity_df = measure_intensity(
+            compact,
+            channel_images[k] if channel_images is not None else read_channel(k, region),
+            channel_suffixes[k],
+            extra_intensity_properties,
+            percentiles,
+            backgrounds[k],
+        )
+        df = df.merge(intensity_df, on="label")
+
+    df["label"] = ids[df["label"].to_numpy() - 1]
+    return shift_coordinates(df, [s.start for s in region])
 
 
 def main():
@@ -523,62 +709,58 @@ def main():
     frame_tables = []
 
     for t in timepoints:
-        label_image = extract_frame(labels_data, {t_index_lbl: t} if t_index_lbl is not None else {})
-        label_image = compact_labels(label_image)
+        intensity_fixed = dict(int_t_fixed)
+        if t is not None:
+            intensity_fixed[t_index_int] = t
+        labels_fixed = {t_index_lbl: t} if t_index_lbl is not None else {}
 
-        first_channel_image = extract_frame(
-            intensity_data,
-            {c_index: channel_indices[0], **int_t_fixed, **({t_index_int: t} if t is not None and t_index_int is not None else {})},
+        frame_shape = tuple(
+            size for axis, size in enumerate(intensity_data.shape) if axis != c_index and axis not in intensity_fixed
         )
-        if label_image.shape != first_channel_image.shape:
+        labels_shape = tuple(size for axis, size in enumerate(labels_data.shape) if axis not in labels_fixed)
+        if len(labels_shape) != len(frame_shape):
+            raise ValueError(f"Rank mismatch: labels shape {labels_shape} vs intensity shape {frame_shape}")
+        if labels_shape != frame_shape:
             print(
-                f"Adjusting label image shape from {label_image.shape} to "
-                f"{first_channel_image.shape} (pyramid rounding mismatch between "
+                f"Adjusting label image shape from {labels_shape} to "
+                f"{frame_shape} (pyramid rounding mismatch between "
                 f"--intensity-resolution-level={args.intensity_resolution_level} and "
                 f"--labels-resolution-level={args.labels_resolution_level})"
             )
-            label_image = match_shape(label_image, first_channel_image.shape)
 
-        df = measure_structural_regions(label_image, extra_properties)
+        def read_labels(region):
+            return read_padded_region(labels_data, labels_fixed, region)
 
-        def load_channel(channel_idx):
-            if channel_idx == channel_indices[0]:
-                return first_channel_image
-            return extract_frame(
-                intensity_data,
-                {c_index: channel_idx, **int_t_fixed, **({t_index_int: t} if t is not None and t_index_int is not None else {})},
-            )
+        def read_channel(k, region):
+            return read_region(intensity_data, {**intensity_fixed, c_index: channel_indices[k]}, region)
 
-        backgrounds = [None] * len(channel_indices)
-        if args.background_radius > 0:
-            # Every channel is held in memory so that each label's background
-            # ring is computed once and measured in all channels.
-            channel_images = [load_channel(channel_idx) for channel_idx in channel_indices]
-            bg_area, backgrounds = measure_local_background(
-                label_image, channel_images, df, args.background_radius, threads
-            )
-            df = df.merge(bg_area, on="label", how="left")
-        else:
-            # Without background columns, one channel at a time is enough.
-            channel_images = None
+        regions = scan_labels(read_labels, frame_shape)
+        groups = list(group_labels(regions, frame_shape, args.background_radius))
+        print(f"Measuring {len(regions)} label(s) in {len(groups)} group(s)", flush=True)
+        if not groups:
+            # No labels: measure one empty pixel to get a table with the right columns.
+            groups = [(np.empty(0, dtype=np.int64), (slice(0, 1),) * len(frame_shape))]
 
-        for k, (channel_idx, background) in enumerate(zip(channel_indices, backgrounds)):
-            channel_image = channel_images[k] if channel_images is not None else load_channel(channel_idx)
-            intensity_df = measure_intensity(
-                label_image,
-                channel_image,
-                channel_suffixes[channel_idx],
+        group_tables = [
+            measure_group(
+                ids,
+                region,
+                read_labels,
+                read_channel,
+                [channel_suffixes[channel_idx] for channel_idx in channel_indices],
+                extra_properties,
                 extra_intensity_properties,
                 percentiles,
-                background,
+                args.background_radius,
+                threads,
             )
-            df = df.merge(intensity_df, on="label")
+            for ids, region in groups
+        ]
+        df = pd.concat(group_tables, ignore_index=True).sort_values("label", ignore_index=True)
 
         if t is not None:
             df.insert(0, "timepoint", t)
         frame_tables.append(df)
-        # Free this frame's images before the next frame is read.
-        del label_image, first_channel_image, channel_images, channel_image
 
     features = pd.concat(frame_tables, ignore_index=True) if frame_tables else pd.DataFrame()
     if args.dataset_id:
