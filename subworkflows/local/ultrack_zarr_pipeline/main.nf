@@ -1,6 +1,6 @@
-include { PREALLOCATE_ZARR } from '../../../modules/local/preallocate_zarr/main'
-include { RUN_ULTRACK      } from '../../../modules/local/run_ultrack/main'
-include { POPULATE_PYRAMID } from '../../../modules/local/populate_pyramid/main'
+include { ZARRSMITH_ALLOCATE } from '../../../modules/local/zarrsmith_allocate/main'
+include { RUN_ULTRACK        } from '../../../modules/local/run_ultrack/main'
+include { ZARRSMITH_PYRAMID  } from '../../../modules/local/zarrsmith_pyramid/main'
 
 workflow ULTRACK_ZARR_PIPELINE {
 
@@ -14,7 +14,6 @@ workflow ULTRACK_ZARR_PIPELINE {
 
     def noRawImageSentinel = file("${repoRootDir}/assets/NO_RAW_IMAGE")
     def noProbZarrSentinel = file("${repoRootDir}/assets/NO_PROB_ZARR")
-    def noTilesCsv         = file("${repoRootDir}/assets/NO_TILES_CSV")
     def noLabelsZarr       = file("${repoRootDir}/assets/NO_LABELS_ZARR")
     def noContoursZarr     = file("${repoRootDir}/assets/NO_CONTOURS_ZARR")
 
@@ -27,6 +26,9 @@ workflow ULTRACK_ZARR_PIPELINE {
         value != null ? value : fallback
     }
 
+    // The tracked-labels store: the raw image's geometry, pyramid levels and zarr format (the Ultrack
+    // container writes level 0 with zarr 2), int32 labels with a channel axis of 1 (run_ultrack.py
+    // writes tczyx), cropped to the tracked timepoints
     def preallocMeta = { meta ->
         [
             id           : meta.id,
@@ -69,15 +71,15 @@ workflow ULTRACK_ZARR_PIPELINE {
 
     ch_prealloc_input = ch_split_ultrack_input
         .map { id, meta, localRawImage, rawImageUri, localProbZarr, probZarrUri ->
-            tuple(preallocMeta(meta), localRawImage, rawImageUri, noTilesCsv)
+            tuple(preallocMeta(meta), localRawImage, rawImageUri)
         }
 
-    PREALLOCATE_ZARR(ch_prealloc_input)
-    ch_versions = ch_versions.mix(PREALLOCATE_ZARR.out.versions)
+    ZARRSMITH_ALLOCATE(ch_prealloc_input)
+    ch_versions = ch_versions.mix(ZARRSMITH_ALLOCATE.out.versions)
 
     ch_ultrack = ch_split_ultrack_input
         .combine(
-            PREALLOCATE_ZARR.out.zarr.map { meta, zarr -> tuple(meta.id, zarr) },
+            ZARRSMITH_ALLOCATE.out.zarr.map { meta, zarr -> tuple(meta.id, zarr) },
             by: 0
         )
         .map { id, meta, localRawImage, rawImageUri, localProbZarr, probZarrUri, prealloc_zarr ->
@@ -95,12 +97,13 @@ workflow ULTRACK_ZARR_PIPELINE {
     ch_versions = ch_versions.mix(RUN_ULTRACK.out.versions)
 
     ch_ready_for_pyramid = RUN_ULTRACK.out.tracked_zarr
-        .map { meta, output_zarr -> tuple(meta, output_zarr, "Sample") }
+        .map { meta, output_zarr -> tuple(meta, output_zarr, "nearest") }
 
-    POPULATE_PYRAMID(ch_ready_for_pyramid)
-    ch_versions = ch_versions.mix(POPULATE_PYRAMID.out.versions)
+    // Ultrack wrote level 0: the other levels sampled from it (labels are never averaged)
+    ZARRSMITH_PYRAMID(ch_ready_for_pyramid)
+    ch_versions = ch_versions.mix(ZARRSMITH_PYRAMID.out.versions)
 
     emit:
-    tracked_zarr = POPULATE_PYRAMID.out.zarr
+    tracked_zarr = ZARRSMITH_PYRAMID.out.zarr
     versions     = ch_versions
 }

@@ -1,7 +1,13 @@
 process ZARRSMITH_FILTER {
     tag "${meta.id}"
     label 'process_high'
-    container 'ghcr.io/embl-mif/zarrsmith:0.6.6'
+    // `zarrsmith filter-labels` (ZarrSmith 0.7.0): the image params.zarrsmith_container (conf/modules.config)
+    // when a container engine is enabled (Apptainer on the EMBL cluster), otherwise the conda
+    // environment in environment.yml. Conda is left out under a container engine: Nextflow would
+    // otherwise build and activate the environment as well, since conda stays enabled for the
+    // conda-only modules (ZARRSMITH_CONVERSION).
+    container params.zarrsmith_container
+    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
     tuple val(meta), path(labels_zarr), path(csv_file)
@@ -22,8 +28,8 @@ process ZARRSMITH_FILTER {
         "'${value.toString().replace("'", "'\"'\"'")}'"
     }
 
-    def minAreaArg = meta.filter_min_area != null ? "--min-area ${meta.filter_min_area}" : ""
-    def maxAreaArg = meta.filter_max_area != null ? "--max-area ${meta.filter_max_area}" : ""
+    def minAreaArg = meta.filter_min_area != null ? "--min_area ${meta.filter_min_area}" : ""
+    def maxAreaArg = meta.filter_max_area != null ? "--max_area ${meta.filter_max_area}" : ""
     def filtersArg = meta.filter_properties ? "--filters ${shellQuote(meta.filter_properties)}" : ""
 
     """
@@ -38,11 +44,11 @@ process ZARRSMITH_FILTER {
         mkdir -p "\$(dirname "\$out")"
         mkdir -p \$(dirname ${shellQuote(output_csv)})
 
-        filter_zarrsmith_labels.py \
-            --labels "${labels_zarr}" \
-            --csv "${csv_file}" \
-            --output "${output_labels}" \
-            --output-csv "${output_csv}" \
+        zarrsmith filter-labels \
+            -l "${labels_zarr}" \
+            -tb "${csv_file}" \
+            -z "${output_labels}" \
+            -oc "${output_csv}" \
             ${minAreaArg} \
             ${maxAreaArg} \
             ${filtersArg}

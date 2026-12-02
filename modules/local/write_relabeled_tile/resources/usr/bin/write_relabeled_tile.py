@@ -5,7 +5,7 @@ write its non-overlapping core region into the shared merged OME-Zarr store
 (WRITE_RELABELED_TILE).
 
 Runs once per tile, in parallel across every tile of the same source image,
-each writing into a disjoint region of the store `PREALLOCATE_ZARR`
+each writing into a disjoint region of the store `ZARRSMITH_ALLOCATE`
 already created. A tile's own zarr array is already cropped back to its
 base ROI by `CELLPOSE_SAM_ZARR` (halo is read-context only, see
 `workflow_notes.md`), so this only needs to trim the *shared* band with

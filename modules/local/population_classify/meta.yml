@@ -1,0 +1,52 @@
+name: "population_classify"
+description: "Classify the cells of one sample into populations by thresholding their mean intensity per channel, and paint the populations into label OME-Zarrs."
+keywords:
+  - populations
+  - thresholding
+  - multiotsu
+  - ome-zarr
+  - zarrsmith
+tools:
+  - name: "scikit-image"
+    description: "Image processing in Python (threshold_multiotsu, threshold_triangle, ...)."
+    homepage: "https://scikit-image.org"
+    licence: ["BSD-3-Clause"]
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information and the settings (classify_* keys, see README.md).
+        e.g. [ id:'sample1', classify_channels:'C1;C2', classify_methods:'multiotsu;triangle' ]
+  - features_csv:
+      type: file
+      description: "Per-cell features CSV (zarrsmith measure / filter-labels)."
+      pattern: "*.csv"
+  - labels_zarr:
+      type: directory
+      description: "The labels the features were measured on, or assets/NO_LABELS_ZARR."
+      pattern: "*"
+output:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information.
+  - csv:
+      type: file
+      description: "Per-cell CSV, one-row summary CSV and settings JSON."
+      pattern: "*_populations*"
+  - populations:
+      type: directory
+      description: "One uint8 label OME-Zarr per classified channel (class + 1), only with labels."
+      pattern: "*_population_*.ome.zarr"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "grinic"

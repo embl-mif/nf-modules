@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Print the `zarrsmith allocate` options that make every tile core whole write blocks.
+
+    write_block_args TEMPLATE '{"z": 24, "y": 448, "x": 448}' [ZARR_FORMAT] [NUM_CHANNELS]
+
+Chunks (-cs) follow the output's axes: 1 along t, every channel along c, the given stride along
+the tiled axes, the whole axis along the others. On zarr v3 the shards (-sh) are the same blocks,
+so a block is one file; zarr v2 has no shards. The output's format is ZARR_FORMAT, else the
+template's (as zarrsmith allocate does).
+"""
+import json
+import sys
+
+import zarrsmith.microscope_manager as mm
+
+template, block = sys.argv[1], json.loads(sys.argv[2])
+fmt = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else None
+channels = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else None
+image = mm.ZarrManager(template, mode="r")
+axes = "".join(image.metadata["axes"]).lower()
+size = dict(zip(axes, image.data[0].shape))
+zarr_format = int(fmt or image.metadata.get("zarr_format") or 3)
+values = []
+for ax in axes:
+    if ax == "t":
+        values.append(1)
+    elif ax == "c":
+        values.append(int(channels) if channels else size["c"])
+    else:
+        values.append(min(int(block[ax]), size[ax]) if ax in block else size[ax])
+text = " ".join(str(v) for v in values)
+print(f"-cs {text}" + (f" -sh {text}" if zarr_format == 3 else ""))
