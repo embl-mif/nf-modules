@@ -1,7 +1,13 @@
 process ZARRSMITH_OTSU_LABEL {
     tag "${meta.id}"
     label 'process_high'
-    container 'ghcr.io/embl-mif/zarrsmith:0.6.6'
+    // `zarrsmith threshold` (ZarrSmith 0.7.0): the image params.zarrsmith_container (conf/modules.config)
+    // when a container engine is enabled (Apptainer on the EMBL cluster), otherwise the conda
+    // environment in environment.yml. Conda is left out under a container engine: Nextflow would
+    // otherwise build and activate the environment as well, since conda stays enabled for the
+    // conda-only modules (ZARRSMITH_CONVERSION).
+    container params.zarrsmith_container
+    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
     tuple val(meta), path(input_zarr)
@@ -20,8 +26,15 @@ process ZARRSMITH_OTSU_LABEL {
         "'${value.toString().replace("'", "'\"'\"'")}'"
     }
 
-    def resolutionLevelArg = meta.otsu_resolution_level != null ? "--resolution-level ${meta.otsu_resolution_level}" : ""
-    def otsuMultiplierArg = meta.otsu_multiplier != null ? "--otsu-multiplier ${meta.otsu_multiplier}" : ""
+    def resolutionLevelArg = meta.otsu_resolution_level != null ? "-lv ${meta.otsu_resolution_level}" : ""
+    def otsuMultiplierArg = meta.otsu_multiplier != null ? "-fa ${meta.otsu_multiplier}" : ""
+    // the level the Otsu value is computed at (a coarser one is faster, with nearly the same value);
+    // default: the labelling level
+    def otsuLevelArg = meta.otsu_level != null ? "--otsu_level ${meta.otsu_level}" : ""
+    // a fixed threshold instead of Otsu x multiplier: one value, or one per timepoint
+    def thresholdValues = meta.otsu_threshold != null ? meta.otsu_threshold.toString().trim().split(/[\s,;]+/).findAll { it } : []
+    // (zarrsmith refuses it with otsu_level or a multiplier other than 1)
+    def thresholdArg = thresholdValues ? "--threshold ${thresholdValues.join(' ')}" : ""
 
     """
     out=${shellQuote(output_labels)}
@@ -34,12 +47,16 @@ process ZARRSMITH_OTSU_LABEL {
         fi
         mkdir -p "\$(dirname "\$out")"
 
-        create_zarrsmith_otsu_label.py \
-            --input "${input_zarr}" \
-            --output "${output_labels}" \
-            --channel ${meta.otsu_channel} \
+        # Otsu threshold x factor (computed chunk by chunk, at --otsu_level), connected components at
+        # one level, the labels on every level; what was done is recorded in the output's attributes
+        zarrsmith threshold \
+            -i "${input_zarr}" \
+            -z "${output_labels}" \
+            -c ${shellQuote(meta.otsu_channel)} \
             ${resolutionLevelArg} \
-            ${otsuMultiplierArg}
+            ${otsuMultiplierArg} \
+            ${otsuLevelArg} \
+            ${thresholdArg}
     fi
 
     if [ ! -e ${shellQuote(output_labels)}/zarr.json ] && [ ! -e ${shellQuote(output_labels)}/.zgroup ]; then

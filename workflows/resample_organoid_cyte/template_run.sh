@@ -1,7 +1,12 @@
 #!/bin/bash
 
+<<<<<<< HEAD:workflows/resample_organoid_cyte/template_run.sh
 #SBATCH --job-name=resample_organoid_cyte
 #SBATCH --partition=htc-el8
+=======
+#SBATCH --job-name=resample_organo_cyte
+#SBATCH --partition=htc-el10
+>>>>>>> origin/main:workflows/resample_organo_cyte/template_run.sh
 #SBATCH --mem=16G
 #SBATCH --time=72:00:00
 #SBATCH --output=logs/%x_%j_%u.out
@@ -11,8 +16,10 @@
 
 set -euo pipefail
 
-# Load Nextflow.
+# Load Nextflow, and Miniforge: the conversion runs in a conda environment that Nextflow builds
+# on the fly; without conda it fails with "conda: command not found".
 module load Nextflow/25.10.1
+module load Miniforge3/24.1.2-0
 
 # Nextflow launch directory. Create it before submitting this script.
 cd "/scratch/$USER/resample_organoid_cyte" # <---------- MODIFY IF NEEDED
@@ -30,6 +37,9 @@ export MDL="/g/mif-hd/shared/cellpose_models/cpsam" # <--- MODIFY IF USING A DIF
 #   --resolution_level             pyramid level for tiling/segmentation when a CSV row has none (default: 0)
 #   --intensity_resolution_level   pyramid level of the image used for feature extraction (default: 0)
 #   --labels_resolution_level      pyramid level of the mask used for feature extraction (default: 0)
+#   --max_tile_voxels              most voxels one Cellpose tile may read, halo included, for images whose CSV
+#                                  row has no max_tile_voxels (default: 300000000); tile sizes, overlap and
+#                                  halo are CSV columns (tile_size_x/y/z, tile_overlap, cellpose_halo)
 #   --label_offset_step            label-ID offset step between tiles (default: 100000)
 #   --multicut_beta                LABEL_SOLVER edge-cut trade-off (default: 0.5)
 EXTRA_ARGS=(
@@ -38,6 +48,7 @@ EXTRA_ARGS=(
     # --resolution_level 0
     # --intensity_resolution_level 0
     # --labels_resolution_level 0
+    # --max_tile_voxels 300000000
     # --label_offset_step 100000
     # --multicut_beta 0.5
 )

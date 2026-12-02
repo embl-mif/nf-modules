@@ -1,11 +1,14 @@
-name: tileconstructor
+name: zarrsmith
 channels:
   - conda-forge
   - nodefaults
 dependencies:
-  - python=3.11
-  - tifffile
-  - imagecodecs
+  - python=3.12
   - pip
   - pip:
-      -  "ngff-zarr[all]"
+      # ZarrSmith 0.7.0 from PyPI, the core: the commands on OME-Zarr data (allocate, pyramid,
+      # resample, project, threshold, mask, measure, filter-labels, plan-tiles, fuse-labels). Every
+      # ZarrSmith module except ZARRSMITH_CONVERSION has this same file, so Nextflow builds one
+      # environment for all of them. The same release as the image ghcr.io/embl-mif/zarrsmith:0.7.0
+      # (see params.zarrsmith_software in conf/modules.config).
+      - zarrsmith==0.7.0

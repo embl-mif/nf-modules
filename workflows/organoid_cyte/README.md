@@ -2,25 +2,22 @@
 
 Converts microscopy datasets to OME-Zarr, tiles each converted image, segments
 every tile with Cellpose-SAM, matches and merges labels across tile borders
-into an intermediate global mask, converts it to a spec-compliant multiscale
-label OME-Zarr with the same pyramid settings as the converted image, and
-finally measures the labels against the converted image, writing one features
-CSV per dataset.
+into one multiscale label OME-Zarr whose pyramid follows the converted image,
+and finally measures the labels against the converted image, writing one
+features CSV per dataset.
 
 ## Steps
 
 1. `ZARRSMITH_CONVERSION` – convert the input to OME-Zarr (`zarrsmith convert`). Skipped
    if the store already exists.
 2. `TILED_CELLPOSE_SAM_ZARR` (subworkflow) – segment the converted image tile
-   by tile, merge the result into one intermediate label mask (kept only in
-   the Nextflow work directory) and convert it into the final label OME-Zarr
-   (`labels_output`):
-   1. `TILE_CONSTRUCTOR` – compute the tile grid (and optional ROI).
-   2. `PREALLOCATE_ZARR` – pre-allocate the intermediate merged `uint32` label
-      store in the work directory.
-   3. `CELLPOSE_SAM_ZARR_MIF` – segment every tile on a GPU. With `-resume`,
+   by tile and merge the result into the final label OME-Zarr (`labels_output`):
+   1. `TILE_CONSTRUCTOR` – plan the tile grid with ZarrSmith (tile sizes, or
+      `max_tile_voxels`, and an optional ROI), with every tile's forward neighbours.
+   2. `CELLPOSE_SAM_ZARR_MIF` – segment every tile on a GPU. With `-resume`,
       tiles already segmented in a previous run are reused (see
       [Tile segmentations](#tile-segmentations)).
+<<<<<<< HEAD:workflows/organoid_cyte/README.md
    4. `FIND_TILE_NEIGHBORS` / `LOCAL_LABEL_MATCHER` – match labels between
       neighbouring tiles.
    5. `LABEL_SOLVER` – solve the label-matching graph into a global mapping.
@@ -37,6 +34,14 @@ CSV per dataset.
       Level 0 is copied unchanged and the pyramid is rebuilt with
       nearest-neighbour downsampling, so label ids are preserved.
 3. `ORGANOIDCYTE_FEATURE_EXTRACTION` – measure the label OME-Zarr against the
+=======
+   3. `LOCAL_LABEL_MATCHER` – match labels between neighbouring tiles.
+   4. `LABEL_SOLVER` – solve the label-matching graph into a global mapping.
+   5. `ZARRSMITH_FUSE_LABELS` – fuse the tiles into one `uint32` label image with
+      `zarrsmith fuse-labels`, renumbered by the global mapping, its pyramid sampled
+      (never averaged) to follow the source image.
+3. `ZARRSMITH_FEATURE_EXTRACTION` – measure the label OME-Zarr against the
+>>>>>>> origin/main:workflows/organo_cyte/README.md
    converted OME-Zarr (`skimage.measure.regionprops`) and write a features CSV.
    Runs per dataset once its labels are complete.
 
@@ -59,8 +64,7 @@ path, or blank to use the default.
 
 Convert the input into the OME-Zarr used by every later step. All columns are
 optional; unset ones are not passed to `zarrsmith`, so its own defaults apply. The
-same `zarr_format`, `num_levels` and `downscale_factor` are reused when the final
-label OME-Zarr is built, so labels and image share the pyramid.
+pyramid of the final label OME-Zarr follows that of the converted image.
 
 | CSV column | Default if not set | Description |
 | --- | --- | --- |
@@ -92,7 +96,9 @@ All columns are optional.
 
 | CSV column | Default if not set | Description |
 | --- | --- | --- |
-| `tile_size_x`, `tile_size_y`, `tile_size_z` | derived from the store's chunk shape at `resolution_level` | Tile size per axis. |
+| `tile_size_x`, `tile_size_y`, `tile_size_z` | cut by ZarrSmith to fit `max_tile_voxels` | Tile size per axis: whole voxels, or any size (e.g. `60.5`) with `use_physical_units`. An axis without one is split only as much as `max_tile_voxels` needs. |
+| `max_tile_voxels` | `--max_tile_voxels`, else 300000000 | Most voxels one Cellpose tile may read, halo included (300 M fits the first attempt of the `gpu` label in `conf/embl_hd.config`). |
+| `tile_resize` | 1 | Multiplies the voxels counted against `max_tile_voxels` (`tile_resize ** ndim`), e.g. when the budget was measured on rescaled tiles. |
 | `tile_overlap` | `0` | Overlap between neighbouring tiles. |
 | `resolution_level` | `--resolution_level` (`0`) | Pyramid level used for tiling and segmentation. |
 | `use_physical_units` | `false` | `true` to interpret tile sizes, overlap and ROI in physical units instead of voxels. |
@@ -116,24 +122,9 @@ All columns are optional.
 | --- | --- | --- |
 | `labels_output` | `<outdir>/masks/<dataset_id>_merged_mask.ome.zarr` | Path of the final label OME-Zarr. |
 
-The tiles are merged into an *intermediate* label mask
-(`<dataset_id>_merged_labels_prealloc.ome.zarr`, pyramid filled by
-`POPULATE_PYRAMID`) that is only kept in the Nextflow work directory. As the
-last step of the subworkflow, `ZARRSMITH_CONVERT_LABELS` (zarr → zarr) converts
-it into `labels_output`, a multiscale label OME-Zarr that any OME-Zarr
-reader can open. It is written with the row's `zarr_format`, `num_levels` and
-`downscale_factor` (zarrsmith defaults where blank), i.e. the same values used
-to convert the image, so both share the pyramid. This only holds if the image
-was really built with the row's values: when `output` already existed and its
-conversion was skipped, make sure the row states the settings it was built with
-(e.g. `num_levels` 3, `downscale_factor` `1 2 2`), otherwise the label levels
-above 0 may not match the image (zarrsmith's default also downsamples Z), which
-matters for `labels_resolution_level` / `intensity_resolution_level` > 0.
-
-If a store without OME metadata already exists at `labels_output` (e.g.
-a mask written by an earlier version of this workflow), it is removed and
-rebuilt; a store that already has OME metadata is kept and the conversion is
-skipped.
+`ZARRSMITH_FUSE_LABELS` writes the merged labels directly to `labels_output`. Their
+pyramid follows the image from `resolution_level` on. An existing store at
+`labels_output` is replaced when the step runs.
 
 ### 3. Feature extraction
 

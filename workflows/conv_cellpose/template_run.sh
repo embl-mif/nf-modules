@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #SBATCH --job-name=conv_cellpose
-#SBATCH --partition=htc-el8
+#SBATCH --partition=htc-el10
 #SBATCH --mem=16G
 #SBATCH --time=24:00:00
 #SBATCH --output=logs/%x_%j_%u.out
@@ -11,7 +11,10 @@
 
 set -euo pipefail
 
+# Load Nextflow, and Miniforge: the conversion runs in a conda environment that Nextflow builds
+# on the fly; without conda it fails with "conda: command not found".
 module load Nextflow/25.10.1
+module load Miniforge3/24.1.2-0
 
 cd "/scratch/$USER/conv_cellpose" # <---------- MODIFY IF NEEDED
 

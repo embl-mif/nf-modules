@@ -1,6 +1,6 @@
 # EXTRACT_ILASTIK_CLASSES
 
-Reads an ilastik `.ilp` project and reports its class count and class names as JSON. Run upstream of `PREALLOCATE_ZARR` to set the number of output channels and their labels.
+Reads an ilastik `.ilp` project and reports its class count and class names as JSON. Run upstream of `ZARRSMITH_ALLOCATE` to set the number of output channels and their labels.
 
 ## Input
 | Name | Type | Description |

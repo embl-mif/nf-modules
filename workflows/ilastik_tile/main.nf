@@ -43,9 +43,11 @@ workflow {
         def tile_size_z  = Utils.normalizeOptionalText(meta.tile_size_z)
         def tile_overlap = Utils.normalizeOptionalText(meta.tile_overlap)
         def halo         = Utils.normalizeOptionalText(meta.halo)
+        def max_tile_voxels = Utils.normalizeOptionalText(meta.max_tile_voxels)
 
         def resolution_level   = Utils.normalizeOptionalText(meta.resolution_level)
         def use_physical_units = Utils.normalizeOptionalText(meta.use_physical_units)
+        def physical_units     = use_physical_units ? use_physical_units.toBoolean() : false
 
         def x_min = Utils.normalizeOptionalText(meta.x_min)
         def x_max = Utils.normalizeOptionalText(meta.x_max)
@@ -57,13 +59,16 @@ workflow {
         [
             id                 : meta.id,
 
-            tile_size_x        : tile_size_x  ? tile_size_x  as int   : null,
-            tile_size_y        : tile_size_y  ? tile_size_y  as int   : null,
-            tile_size_z        : tile_size_z  ? tile_size_z  as int   : null,
+            // whole voxels, or any size with use_physical_units (e.g. 60.5 micrometers)
+            tile_size_x        : Utils.parseTileSize(tile_size_x, physical_units, 'tile_size_x'),
+            tile_size_y        : Utils.parseTileSize(tile_size_y, physical_units, 'tile_size_y'),
+            tile_size_z        : Utils.parseTileSize(tile_size_z, physical_units, 'tile_size_z'),
             tile_overlap       : tile_overlap ? tile_overlap as float : null,
             halo               : halo ? halo as float : null,
+            // axes without a tile size are cut to fit this budget; without either they are one tile
+            max_tile_voxels    : max_tile_voxels ? new BigDecimal(max_tile_voxels).toBigInteger() : null,
             resolution_level   : resolution_level ? resolution_level as int : null,
-            use_physical_units : use_physical_units ? use_physical_units.toBoolean() : false,
+            use_physical_units : physical_units,
 
             x_min : x_min ? x_min as float : null,
             x_max : x_max ? x_max as float : null,
@@ -95,17 +100,32 @@ workflow {
         .join(input_ch.map { meta, dataset -> tuple(meta.id, meta, dataset) })
         .flatMap { _id, tiles_csv, meta, raw_zarr ->
             def base_meta = ilastikMeta(meta)
+            def rows = tiles_csv.splitCsv(header: true)
+            def present = { value -> value != null && value.toString().trim() }
+            // the plan's stride (tile size - overlap) per axis: tiles start every stride voxels
+            def stride = { row, ax -> (row["tile_size_${ax}"] as Integer) - ((present(row["tile_overlap_${ax}"]) ? row["tile_overlap_${ax}"] : 0) as Integer) }
+            // the next tile along each axis (blank at the end of the axis): x right, y bottom, z behind
+            def next = [x: 'right_tile_index', y: 'bottom_tile_index', z: 'behind_tile_index']
+            // the probability store's write blocks: one stride, so every tile's core is whole blocks
+            // and parallel tasks never write the same file (see ZARRSMITH_ALLOCATE)
+            def write_block = ['z', 'y', 'x'].findAll { present(rows[0]["tile_size_${it}"]) }
+                .collectEntries { [(it): stride(rows[0], it)] }
 
-            tiles_csv.splitCsv(header: true).collect { row ->
+            rows.collect { row ->
                 def tile_meta = base_meta + [
                     resolution_level : row.resolution_level as Integer,
-                    y_min : row.y_min as Integer,
-                    y_max : row.y_max as Integer,
-                    x_min : row.x_min as Integer,
-                    x_max : row.x_max as Integer,
-                    z_min : (row.z_min && row.z_min != '') ? row.z_min as Integer : null,
-                    z_max : (row.z_max && row.z_max != '') ? row.z_max as Integer : null,
+                    write_block      : write_block,
                 ]
+                ['z', 'y', 'x'].each { ax ->
+                    if (present(row["${ax}_min"])) {
+                        def lo = row["${ax}_min"] as Integer
+                        def hi = row["${ax}_max"] as Integer
+                        tile_meta["${ax}_min"] = lo
+                        tile_meta["${ax}_max"] = hi
+                        // the core: up to the next tile's start; the overlap past it is the next tile's
+                        tile_meta["${ax}_core_max"] = present(row[next[ax]]) ? lo + stride(row, ax) : hi
+                    }
+                }
 
                 return [ tile_meta, raw_zarr, meta.zarr_output ]
             }

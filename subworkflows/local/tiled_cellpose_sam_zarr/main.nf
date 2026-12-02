@@ -1,12 +1,8 @@
 include { TILE_CONSTRUCTOR      } from '../../../modules/local/tileconstructor/main'
 include { CELLPOSE_SAM_ZARR_MIF } from '../../../modules/local/cellpose_sam_zarr_mif/main'
-include { PREALLOCATE_ZARR      } from '../../../modules/local/preallocate_zarr/main'
-include { POPULATE_PYRAMID      } from '../../../modules/local/populate_pyramid/main'
-include { FIND_TILE_NEIGHBORS   } from '../../../modules/local/find_tile_neighbors/main'
 include { LOCAL_LABEL_MATCHER   } from '../../../modules/local/local_label_matcher/main'
 include { LABEL_SOLVER          } from '../../../modules/local/label_solver/main'
-include { WRITE_RELABELED_TILE  } from '../../../modules/local/write_relabeled_tile/main'
-include { ZARRSMITH_CONVERSION as ZARRSMITH_CONVERT_LABELS } from '../../../modules/local/zarrsmith_conversion/main'
+include { ZARRSMITH_FUSE_LABELS } from '../../../modules/local/zarrsmith_fuse_labels/main'
 
 workflow TILED_CELLPOSE_SAM_ZARR {
 
@@ -24,35 +20,32 @@ workflow TILED_CELLPOSE_SAM_ZARR {
     def noImageSentinel = file("${repoRootDir}/assets/NO_FILE")
     def tileConstructorKeys = ['halo', 'resolution_level', 'tile_overlap', 'tile_size_x', 'tile_size_y', 'tile_size_z',
                                'use_physical_units', 'x_min', 'x_max', 'y_min', 'y_max', 'z_min', 'z_max']
-    def cellposeKeys = ['diameter', 'niter', 'segmentation_channels', 'flow_threshold', 'cellprob_threshold', 'halo']
-    def labelDownsampleMethod = 'Sample'
+    def cellposeKeys = ['diameter', 'niter', 'segmentation_channels', 'flow_threshold', 'cellprob_threshold', 'halo',
+                        'flow3D_smooth']
 
     ch_split_images = ch_images.map { meta, image ->
         def (localImage, imageUri) = Utils.splitImageInput(image, noImageSentinel)
         tuple(meta.id, meta, image, localImage, imageUri)
     }
 
-    TILE_CONSTRUCTOR( ch_split_images.map { id, meta, image, localImage, imageUri -> tuple(meta.subMap(tileConstructorKeys) + [id: meta.id], localImage, imageUri) } )
+    // Tile budget: the most voxels one Cellpose tile may read, halo included. Axes without a
+    // tile_size_<ax> are cut by ZarrSmith's planner to fit it. The default fits the first
+    // attempt of the 'gpu' label in conf/embl_hd.config (about 2.7 GB + 329 bytes per input
+    // voxel, measured at diameter 15, so per input voxel: tile_resize stays 1 by default).
+    // Set it per image (CSV column max_tile_voxels) or for the run (--max_tile_voxels).
+    // tile_resize (e.g. 30 / diameter) multiplies the voxels counted against the budget.
+    def defaultMaxTileVoxels = 300_000_000L
+    def tileConstructorMeta = { meta ->
+        def budget = Utils.normalizeOptionalText(meta.max_tile_voxels) ?: Utils.normalizeOptionalText(params.get('max_tile_voxels'))
+        def resize = Utils.normalizeOptionalText(meta.tile_resize)
+        meta.subMap(tileConstructorKeys) + [
+            id             : meta.id,
+            max_tile_voxels: budget ? new BigDecimal(budget).toBigInteger() : defaultMaxTileVoxels,
+            tile_resize    : resize ? resize as double : null,
+        ]
+    }
 
-    ch_merged_zarr_input = TILE_CONSTRUCTOR.out.tiles
-        .map { parentMeta, tileCsv -> tuple(parentMeta.id, tileCsv) }
-        .join( ch_split_images.map { id, meta, image, localImage, imageUri -> tuple(id, meta, localImage, imageUri) } )
-        .map { srcId, tileCsv, parentMeta, localImage, imageUri ->
-            def mergedOutputZarr = Utils.resolveOutput(parentMeta, 'labels_output', "${srcId}_merged_labels.ome.zarr", srcId)
-            // The preallocated store is only an intermediate in the work dir: its
-            // metadata is not spec-compliant OME-Zarr (napari-ome-zarr can't open it),
-            // so ZARRSMITH_CONVERT_LABELS rewrites it to the final labels_output.
-            // zarrsmith rebuilds the pyramid, so it gets the image's own conversion
-            // settings to keep labels and image on the same levels.
-            def mergedMeta = [id: srcId, dtype: 'uint32', data_type: 'label',
-                              zarr_output: "${srcId}_merged_labels_prealloc.ome.zarr",
-                              labels_output: mergedOutputZarr,
-                              convert_opts: parentMeta.subMap(['zarr_format', 'num_levels', 'downscale_factor'])]
-            tuple(mergedMeta, localImage, imageUri, tileCsv)
-        }
-
-    PREALLOCATE_ZARR(ch_merged_zarr_input)
-    ch_versions = ch_versions.mix(PREALLOCATE_ZARR.out.versions)
+    TILE_CONSTRUCTOR( ch_split_images.map { id, meta, image, localImage, imageUri -> tuple(tileConstructorMeta(meta), localImage, imageUri) } )
 
     ch_image_tiles = TILE_CONSTRUCTOR.out.tiles
         .map { parentMeta, tileCsv -> tuple(parentMeta.id, tileCsv) }
@@ -77,6 +70,13 @@ workflow TILED_CELLPOSE_SAM_ZARR {
                     tile_size_x: row.tile_size_x,
                     tile_size_y: row.tile_size_y,
                     tile_size_z: row.tile_size_z,
+                    // forward neighbours from the tile plan (blank at the end of an axis)
+                    right_dataset_id : row.right_dataset_id,
+                    right_tile_index : row.right_tile_index,
+                    bottom_dataset_id: row.bottom_dataset_id,
+                    bottom_tile_index: row.bottom_tile_index,
+                    behind_dataset_id: row.behind_dataset_id,
+                    behind_tile_index: row.behind_tile_index,
                     use_physical_units: false,
                     do_3D: parentMeta.do_3D ?: false,
                     zarr_output: "${row.dataset_id}_labels.ome.zarr",
@@ -107,39 +107,21 @@ workflow TILED_CELLPOSE_SAM_ZARR {
         }
         .map { csvPath -> tuple(csvPath.baseName.replace('_tiles_and_segmentations', ''), csvPath) }
 
-    ch_tile_neighbors_input = ch_tiles_and_segmentations_csv
-        .map { srcId, csv -> tuple([id: srcId], csv) }
-
-    FIND_TILE_NEIGHBORS(ch_tile_neighbors_input)
-
     ch_label_path_by_id = ch_all_labels
         .map { meta, label -> tuple(meta.id, label) }
         .toList()
         .map { pairs -> pairs.collectEntries { id, label -> [(id): label] } }
 
+    // Every tile's meta already names its forward neighbours (TILE_CONSTRUCTOR, from the
+    // tile plan); here they are only resolved to the neighbours' segmented stores.
     ch_local_matcher_input = ch_all_labels
-        .map { meta, label -> tuple(meta.id, meta + [label_offset_step: val_label_offset_step], label) }
-        .join(
-            FIND_TILE_NEIGHBORS.out.tile_neighbors.flatMap { srcMeta, csv ->
-                csv.splitCsv(header: true).collect { row -> tuple(row.dataset_id, row) }
-            }
-        )
         .combine(ch_label_path_by_id)
-        .map { tileId, meta, selfLabel, neighborRow, labelPathById ->
-            def fullMeta = meta + [
-                right_dataset_id : neighborRow.right_dataset_id,
-                right_tile_index : neighborRow.right_tile_index,
-                bottom_dataset_id: neighborRow.bottom_dataset_id,
-                bottom_tile_index: neighborRow.bottom_tile_index,
-                behind_dataset_id: neighborRow.behind_dataset_id,
-                behind_tile_index: neighborRow.behind_tile_index,
-            ]
+        .map { meta, selfLabel, labelPathById ->
+            def rightZarr  = labelPathById[meta.right_dataset_id]  ?: noNeighborZarr
+            def bottomZarr = labelPathById[meta.bottom_dataset_id] ?: noNeighborZarr
+            def behindZarr = labelPathById[meta.behind_dataset_id] ?: noNeighborZarr
 
-            def rightZarr  = labelPathById[neighborRow.right_dataset_id]  ?: noNeighborZarr
-            def bottomZarr = labelPathById[neighborRow.bottom_dataset_id] ?: noNeighborZarr
-            def behindZarr = labelPathById[neighborRow.behind_dataset_id] ?: noNeighborZarr
-
-            tuple(fullMeta, selfLabel, rightZarr, bottomZarr, behindZarr)
+            tuple(meta + [label_offset_step: val_label_offset_step], selfLabel, rightZarr, bottomZarr, behindZarr)
         }
 
     LOCAL_LABEL_MATCHER(ch_local_matcher_input)
@@ -152,53 +134,30 @@ workflow TILED_CELLPOSE_SAM_ZARR {
 
     LABEL_SOLVER(ch_local_graphs_grouped)
 
-    ch_write_tile_input = ch_all_labels
-        .map { meta, label -> tuple(meta.id, meta + [label_offset_step: val_label_offset_step], label) }
-        .join(
-            FIND_TILE_NEIGHBORS.out.tile_neighbors.flatMap { _srcMeta, csv ->
-                csv.splitCsv(header: true).collect { row -> tuple(row.dataset_id, row) }
-            }
-        )
-        .map { _tileId, meta, label, neighborRow ->
-            def fullMeta = meta + [
-                right_dataset_id : neighborRow.right_dataset_id,
-                bottom_dataset_id: neighborRow.bottom_dataset_id,
-                behind_dataset_id: neighborRow.behind_dataset_id,
+    // One fusion per source image: every tile store (placed by its own NGFF translation),
+    // the tile indices that set each tile's label offset, and the solver's mapping.
+    ch_fuse_input = ch_all_labels
+        .map { meta, label -> tuple(meta.source_dataset_id, label) }
+        .groupTuple()
+        .join( ch_tiles_and_segmentations_csv )
+        .join( LABEL_SOLVER.out.global_mapping.map { meta, json -> tuple(meta.id, json) } )
+        .join( ch_split_images.map { id, meta, image, localImage, imageUri -> tuple(id, meta, localImage, imageUri) } )
+        .map { srcId, labels, tilesCsv, mapping, parentMeta, localImage, imageUri ->
+            def mergedMeta = [
+                id               : srcId,
+                dtype            : 'uint32',
+                data_type        : 'label',
+                zarr_output      : Utils.resolveOutput(parentMeta, 'labels_output', "${srcId}_merged_labels.ome.zarr", srcId),
+                label_offset_step: val_label_offset_step,
+                resolution_level : parentMeta.resolution_level,
             ]
-            tuple(meta.source_dataset_id, fullMeta, label)
-        }
-        .combine( TILE_CONSTRUCTOR.out.tiles.map { parentMeta, tileCsv -> tuple(parentMeta.id, tileCsv) }, by: 0 )
-        .combine( PREALLOCATE_ZARR.out.zarr.map { meta, store -> tuple(meta.id, store) }, by: 0 )
-        .combine( LABEL_SOLVER.out.global_mapping.map { meta, json -> tuple(meta.id, json) }, by: 0 )
-        .map { _srcId, fullMeta, label, tileCsv, store, mapping ->
-            tuple(fullMeta, label, tileCsv, store, mapping)
+            tuple(mergedMeta, labels, tilesCsv, mapping, localImage, imageUri)
         }
 
-    WRITE_RELABELED_TILE(ch_write_tile_input)
-
-
-    ch_write_confirmed = WRITE_RELABELED_TILE.out.write_confirmation
-        .map { meta, confirmation -> tuple(meta.source_dataset_id, confirmation) }
-        .groupTuple(by: 0)
-
-    ch_labels_ready = PREALLOCATE_ZARR.out.zarr
-        .map { meta, store -> tuple(meta.id, meta, store) }
-        .join( ch_write_confirmed )
-        .map { _srcId, meta, store, _confirmations -> tuple(meta, store) }
-
-    POPULATE_PYRAMID(
-        ch_labels_ready.map { meta, store -> tuple(meta, store, labelDownsampleMethod) }
-    )
-    ch_versions = ch_versions.mix(POPULATE_PYRAMID.out.versions)
-
-    ZARRSMITH_CONVERT_LABELS(
-        POPULATE_PYRAMID.out.zarr.map { meta, store ->
-            tuple(meta.subMap(['id', 'dtype', 'data_type']) + meta.convert_opts + [zarr_output: meta.labels_output], store)
-        }
-    )
-    ch_versions = ch_versions.mix(ZARRSMITH_CONVERT_LABELS.out.versions)
+    ZARRSMITH_FUSE_LABELS(ch_fuse_input)
+    ch_versions = ch_versions.mix(ZARRSMITH_FUSE_LABELS.out.versions)
 
     emit:
-    labels   = ZARRSMITH_CONVERT_LABELS.out.zarr
+    labels   = ZARRSMITH_FUSE_LABELS.out.zarr
     versions = ch_versions
 }

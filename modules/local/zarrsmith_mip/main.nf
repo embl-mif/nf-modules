@@ -1,7 +1,13 @@
 process ZARRSMITH_MIP {
     tag "${meta.id}"
     label 'process_medium'
-    container 'ghcr.io/embl-mif/zarrsmith:0.6.6'
+    // `zarrsmith project` (ZarrSmith 0.7.0): the image params.zarrsmith_container (conf/modules.config)
+    // when a container engine is enabled (Apptainer on the EMBL cluster), otherwise the conda
+    // environment in environment.yml. Conda is left out under a container engine: Nextflow would
+    // otherwise build and activate the environment as well, since conda stays enabled for the
+    // conda-only modules (ZARRSMITH_CONVERSION).
+    container params.zarrsmith_container
+    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
     tuple val(meta), path(input_zarr)
@@ -33,9 +39,10 @@ process ZARRSMITH_MIP {
         fi
         mkdir -p "\$(dirname "\$out")"
 
-        create_zarrsmith_mip.py \
-            --input "${input_zarr}" \
-            --output "${output_mip}"
+        # maximum intensity projection along z, on every pyramid level
+        zarrsmith project \
+            -i "${input_zarr}" \
+            -z "${output_mip}"
     fi
 
     if [ ! -e ${shellQuote(output_mip)}/zarr.json ] && [ ! -e ${shellQuote(output_mip)}/.zgroup ]; then

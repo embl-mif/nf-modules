@@ -1,0 +1,12 @@
+name: zarrsmith_readers
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      # ZarrSmith 0.7.0 from PyPI with the microscope readers (zarrsmith[readers]: Zeiss, Evident,
+      # Opera, Viventis, Scape, Luxendo), for `zarrsmith convert`. The other ZarrSmith modules share
+      # an environment with the core only, of the same release.
+      - zarrsmith[readers]==0.7.0

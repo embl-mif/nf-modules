@@ -69,6 +69,7 @@ override any parameter on the command line (`--<parameter> <value>`).
 | Convert, segment tile by tile, and extract per-object features (organoid FACS-style analysis) | [organoid_cyte](workflows/organoid_cyte/README.md) |
 | Do the above on images resampled to a new pixel size | [resample_organoid_cyte](workflows/resample_organoid_cyte/README.md) |
 | Measure features of existing labels against an existing image | [feature_extraction](workflows/feature_extraction/README.md) |
+| Analyse gastruloids cell by cell (LSM980 CZI): tissue mask, 3D nuclei segmentation, intensity correction along z, populations and tissue shape | [gastruloid_sc](workflows/gastruloid_sc/README.md) |
 | Run an ilastik pixel classifier on one OME-Zarr | `ilastik_simple` (see [below](#workflows-without-a-readme)) |
 | Run an ilastik pixel classifier tile by tile on several OME-Zarrs | `ilastik_tile` (see [below](#workflows-without-a-readme)) |
 | Track cells over time with Ultrack | `ultrack` (see [below](#workflows-without-a-readme)) |
@@ -85,6 +86,7 @@ override any parameter on the command line (`--<parameter> <value>`).
 | `organoid_cyte` | convert → tiled Cellpose-SAM → label OME-Zarr → features | OME-Zarr, labels, features CSV | yes |
 | `resample_organoid_cyte` | convert → resample → tiled Cellpose-SAM → label OME-Zarr → features | OME-Zarr, resampled OME-Zarr, labels, features CSV | yes |
 | `feature_extraction` | measure labels against image | features CSV | no |
+| `gastruloid_sc` | convert → chromatic shift → resample → tissue mask → local contrast → tiled 3D Cellpose-SAM → intensity correction → features → size filter → populations; mask → medial-sheet shape; merge | OME-Zarrs, mask, labels, population tables and label images, shape CSV, merged tables | yes |
 | `ilastik_simple` | ilastik pixel classification | probability OME-Zarr | no |
 | `ilastik_tile` | tile → ilastik pixel classification | probability OME-Zarr | no |
 | `ultrack` | Ultrack tracking from probabilities | tracked labels, tracks table, lineage graph | yes |
@@ -130,7 +132,7 @@ mkdir -p logs
 sbatch template_run.sh
 ```
 
-The job runs the Nextflow controller on the `htc-el8` partition. Nextflow then
+The job runs the Nextflow controller on the `htc-el10` partition. Nextflow then
 submits every task as its own SLURM job, so the controller itself needs little
 memory. Logs go to `logs/<job-name>_<job-id>_<user>.out` / `.err`.
 
@@ -219,7 +221,8 @@ Parameters: `--input_csv`, `--ilastik_project`, `--outdir` (default `results`).
 | `input_image_path` | **Required.** Input OME-Zarr. |
 | `dataset_id` | Defaults to `<input basename>_<row number>`. |
 | `pixel_class_output` | Output store. Defaults to `<outdir>/pixel_class/<dataset_id>_pixel_class.zarr`. |
-| `tile_size_x`, `tile_size_y`, `tile_size_z`, `tile_overlap`, `halo` | Tiling. |
+| `tile_size_x`, `tile_size_y`, `tile_size_z`, `tile_overlap`, `halo` | Tiling. An axis without a tile size is one tile, unless `max_tile_voxels` is set. |
+| `max_tile_voxels` | Most voxels one tile may read, halo included: axes without a tile size are cut to fit it. |
 | `resolution_level`, `use_physical_units` | Pyramid level and units. |
 | `x_min` ... `z_max`, `t_min`, `t_max` | Region of interest and time range. |
 
@@ -250,9 +253,15 @@ container and cache settings to your environment.
 
 | File | Content |
 | --- | --- |
+<<<<<<< HEAD
 | [conf/base.config](conf/base.config) | CPU/memory/time per process label (`process_low`, `process_medium`, `process_high`, `process_high_memory`). Failed tasks with exit codes 1, 137, 140 or 143 (often out of memory or time), or with no exit code (e.g. the node failed), are retried with proportionally more resources. |
 | [conf/embl_hd.config](conf/embl_hd.config) | EMBL Heidelberg profile: SLURM executor, Apptainer and conda caches under `/g/mif-hd/shared/`, partition choice (`htc-el8`, `bigmem` for high memory per CPU, `gpu-el8` for GPU tasks). |
 | [conf/modules.config](conf/modules.config) | Per-process overrides, e.g. the GPU type and publish directory for Ultrack. |
+=======
+| [conf/base.config](conf/base.config) | CPU/memory/time per process label (`process_low`, `process_medium`, `process_high`, `process_high_memory`). Failed tasks with exit codes 1, 137, 140 or 143 (often out of memory or time) are retried with proportionally more resources. |
+| [conf/embl_hd.config](conf/embl_hd.config) | EMBL Heidelberg profile: SLURM executor, Apptainer and conda caches under `/g/mif-hd/shared/`, partition choice (`htc-el10`, `bigmem-el10` for high memory per CPU, `gpu-el10` for GPU tasks; set with `--cpu_queue`, `--bigmem_queue`, `--gpu_queue`). |
+| [conf/modules.config](conf/modules.config) | Per-process overrides, e.g. the GPU type and publish directory for Ultrack, and the images of the ZarrSmith and Cellpose modules (below). |
+>>>>>>> origin/main
 
 Each workflow's `nextflow.config` caps requests at `max_memory = 512.GB`,
 `max_cpus = 48` and `max_time = 14.d`. Override them on the command line
@@ -261,6 +270,34 @@ Each workflow's `nextflow.config` caps requests at `max_memory = 512.GB`,
 Containers are pulled automatically by Apptainer and cached in
 `/g/mif-hd/shared/cache_apptainer/`. The first run of a new container can take a
 while.
+
+### ZarrSmith: container, or conda without one
+
+The ZarrSmith modules (resampling, projection, thresholding, masking, measuring, filtering, tile
+planning, label fusion, and allocating and building the pyramid of the ilastik and Ultrack outputs)
+and the Cellpose module declare both a container and a conda environment, as Nextflow modules
+usually do, and use:
+
+| When | Software |
+| --- | --- |
+| a container engine is enabled (Apptainer, as in `conf/embl_hd.config`) | `ghcr.io/embl-mif/zarrsmith:0.7.0` (ZarrSmith's Dockerfile), and `ghcr.io/embl-mif/cellpose_zarr:4.1.1-zs3` (`containers/cellpose_zarr`) for Cellpose |
+| no container engine | the module's `environment.yml` (ZarrSmith 0.7.0), built by Nextflow; needs `module load Miniforge3` |
+
+Their conda environment is left out when a container engine runs: conda stays enabled on the
+cluster for the conda-only modules, and Nextflow would otherwise build and activate it as well.
+Nextflow does not fall back to conda when an image cannot be pulled: the task fails.
+
+`ZARRSMITH_CONVERSION` always uses its conda environment: the published ZarrSmith image holds the
+core only, without the microscope readers it needs. The image names are set in
+[conf/modules.config](conf/modules.config).
+
+`TAPENADE_MASK`, `TAPENADE_LOCAL_CONTRAST` and `TAPENADE_INTENSITY_NORMALIZE` also always use their
+conda environment (tapenade 1.0.2 and the ZarrSmith 0.7.0 core, one environment shared by all three):
+there is no image with tapenade.
+
+`ILASTIK_ZARR` always runs in `ghcr.io/embl-mif/ilastik_zarrsmith:1.4.2-zs0.7.0` (`containers/ilastik_zarrsmith`):
+ilastik 1.4.2 classifies the tiles, which ZarrSmith reads and writes, so the raw image can be any
+OME-Zarr (NGFF 0.4 or 0.5, zarr v2 or v3).
 
 ## Repository layout
 
@@ -283,7 +320,7 @@ nf-modules/
 
 Containers are published to the GitHub Container Registry (`ghcr.io/embl-mif/`).
 The recipes in [containers/](containers/) (`zarr_tools`, `cellpose_zarr`,
-`multicut_stitching`, `pymif_cpsam`) are built automatically by a GitHub Action.
+`ilastik_zarrsmith`, `multicut_stitching`, `pymif_cpsam`) are built automatically by a GitHub Action.
 The `zarr_tools`, `cellpose_zarr` and `multicut_stitching` recipes are adapted from
 those of the [EMBL Centre for Bioimage Analysis](https://git.embl.org/grp-cba/containers).
 The `zarrsmith` image is built in the [zarrsmith repository](https://github.com/embl-mif/zarrsmith).
