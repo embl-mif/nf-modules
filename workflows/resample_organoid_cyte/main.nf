@@ -3,8 +3,9 @@
 nextflow.enable.dsl = 2
 
 include { ZARRSMITH_CONVERSION         } from '../../modules/local/zarrsmith_conversion/main'
+include { ZARRSMITH_RESAMPLE           } from '../../modules/local/zarrsmith_resample/main'
 include { TILED_CELLPOSE_SAM_ZARR      } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
-include { ZARRSMITH_FEATURE_EXTRACTION } from '../../modules/local/zarrsmith_feature_extraction/main'
+include { ORGANOIDCYTE_FEATURE_EXTRACTION } from '../../modules/local/organoidcyte_feature_extraction/main'
 
 workflow {
     def default_features_dir = "${file(params.outdir)}/measurements"
@@ -34,12 +35,29 @@ workflow {
 
             def zarr_output = Utils.resolveOutput(row, 'output', "${dataset_id}.ome.zarr", dataset_id)
 
-            tuple(row + [id: dataset_id, zarr_output: zarr_output], input_dataset)
+            def pixel_size = Utils.normalizeOptionalText(row.pixel_size)
+                ?: Utils.normalizeOptionalText(params.pixel_size)
+
+            def resampled_output = Utils.resolveOutput(row, 'resampled_output', "${dataset_id}_resampled.ome.zarr", dataset_id)
+
+            tuple(row + [id: dataset_id, zarr_output: zarr_output, pixel_size: pixel_size, resampled_output: resampled_output], input_dataset)
         }
 
     ZARRSMITH_CONVERSION(zarrsmith_inputs_ch)
 
-    ch_images = ZARRSMITH_CONVERSION.out.zarr
+    // A row is resampled when it (or --pixel_size) gives a pixel size; otherwise
+    // the converted image is segmented and measured as it is.
+    converted_ch = ZARRSMITH_CONVERSION.out.zarr
+        .branch { meta, _zarr ->
+            resample: meta.pixel_size
+            as_is:    true
+        }
+
+    ZARRSMITH_RESAMPLE(
+        converted_ch.resample.map { meta, zarr -> tuple(meta + [zarr_output: meta.resampled_output], zarr) }
+    )
+
+    ch_images = ZARRSMITH_RESAMPLE.out.zarr.mix(converted_ch.as_is)
 
     def withCellposeSettings = { meta ->
         def tile_size_x  = Utils.normalizeOptionalText(meta.tile_size_x)
@@ -128,10 +146,12 @@ workflow {
                 features_channels                         : Utils.normalizeOptionalText(meta.channels),
                 features_extra_properties                 : Utils.normalizeOptionalText(meta.extra_properties),
                 features_extra_intensity_properties       : Utils.normalizeOptionalText(meta.extra_intensity_properties),
+                features_intensity_percentiles            : Utils.normalizeOptionalText(meta.intensity_percentiles),
+                features_background_radius                : Utils.normalizeOptionalText(meta.background_radius),
             ]
             tuple(features_meta, intensity, labels)
         }
 
-    ZARRSMITH_FEATURE_EXTRACTION(feature_inputs_ch)
+    ORGANOIDCYTE_FEATURE_EXTRACTION(feature_inputs_ch)
 
 }

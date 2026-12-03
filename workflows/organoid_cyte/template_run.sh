@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#SBATCH --job-name=resample_organo_cyte
+#SBATCH --job-name=organoid_cyte
 #SBATCH --partition=htc-el10
 #SBATCH --mem=16G
 #SBATCH --time=72:00:00
@@ -17,17 +17,16 @@ module load Nextflow/25.10.1
 module load Miniforge3/24.1.2-0
 
 # Nextflow launch directory. Create it before submitting this script.
-cd "/scratch/$USER/resample_organo_cyte" # <---------- MODIFY IF NEEDED
+cd "/scratch/$USER/organoid_cyte" # <---------- MODIFY IF NEEDED
 
 # Exporting these variables makes them visible to Nextflow subprocesses.
-export NF_PATH="/home/$USER/projects/nf-modules/workflows/resample_organo_cyte/main.nf" # <--- MODIFY
+export NF_PATH="/home/$USER/projects/nf-modules/workflows/organoid_cyte/main.nf" # <--- MODIFY
 export LIB_PATH="/home/$USER/projects/nf-modules/lib" # <--- MODIFY
 export WDIR="/PATH/TO/WORK/DIRECTORY" # <---------------- MODIFY TO YOUR DESIRED WORK LOCATION
 export CSV_PATH="/PATH/TO/batch.csv" # <----------------- MODIFY
 export MDL="/g/mif-hd/shared/cellpose_models/cpsam" # <--- MODIFY IF USING A DIFFERENT MODEL
 
 # Optional pipeline-wide parameters. Uncomment the ones you want to override.
-#   --pixel_size                   new pixel size for rows without one: one value, or "Z Y X" (default: none, no resampling)
 #   --outdir                       base for the default features CSV, <outdir>/measurements (default: results)
 #   --resolution_level             pyramid level for tiling/segmentation when a CSV row has none (default: 0)
 #   --intensity_resolution_level   pyramid level of the image used for feature extraction (default: 0)
@@ -38,8 +37,7 @@ export MDL="/g/mif-hd/shared/cellpose_models/cpsam" # <--- MODIFY IF USING A DIF
 #   --label_offset_step            label-ID offset step between tiles (default: 100000)
 #   --multicut_beta                LABEL_SOLVER edge-cut trade-off (default: 0.5)
 EXTRA_ARGS=(
-    # --pixel_size "1 0.5 0.5"
-    # --outdir "/scratch/$USER/resample_organo_cyte/results"
+    # --outdir "/scratch/$USER/organoid_cyte/results"
     # --resolution_level 0
     # --intensity_resolution_level 0
     # --labels_resolution_level 0
