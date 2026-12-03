@@ -1,7 +1,9 @@
 process ORGANOIDCYTE_FEATURE_EXTRACTION {
     tag "${meta.id}"
     label 'process_medium'
-    container 'ghcr.io/embl-mif/zarrsmith:0.6.6'
+    // ZarrSmith (previously the image zarrsmith:0.6.6): the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
+    // commit 09d8f4e, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
+    conda "${moduleDir}/environment.yml"
 
     input:
     // intensity_zarr: the image, or a NO_* sentinel when meta.intensity_uri gives it as a remote address

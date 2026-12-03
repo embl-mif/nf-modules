@@ -1,12 +1,9 @@
 process ZARRSMITH_CHROMATIC_SHIFT {
     tag "${meta.id}"
     label 'process_medium'
-    // `zarrsmith chromatic-shift` (ZarrSmith 0.7.0): the image params.zarrsmith_container
-    // (conf/modules.config) when a container engine is enabled (Apptainer on the EMBL cluster),
-    // otherwise the conda environment in environment.yml, the same file as the other ZarrSmith
-    // modules. Conda is left out under a container engine (see ZARRSMITH_RESAMPLE).
-    container params.zarrsmith_container
-    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
+    // `zarrsmith chromatic-shift` (ZarrSmith): the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
+    // commit 09d8f4e, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
+    conda "${moduleDir}/environment.yml"
 
     input:
     tuple val(meta), path(input_zarr)

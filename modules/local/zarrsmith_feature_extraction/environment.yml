@@ -5,10 +5,14 @@ channels:
 dependencies:
   - python=3.12
   - pip
+  # pip installs ZarrSmith from its git repository (setuptools-scm reads its version from git)
+  - git
   - pip:
-      # ZarrSmith 0.7.0 from PyPI, the core: the commands on OME-Zarr data (allocate, pyramid,
-      # resample, project, threshold, mask, measure, filter-labels, plan-tiles, fuse-labels). Every
-      # ZarrSmith module except ZARRSMITH_CONVERSION has this same file, so Nextflow builds one
-      # environment for all of them. The same release as the image ghcr.io/embl-mif/zarrsmith:0.7.0
-      # (see params.zarrsmith_software in conf/modules.config).
-      - zarrsmith==0.7.0
+      # ZarrSmith, the core with the remote extra (gs://): the commands on OME-Zarr data (allocate,
+      # pyramid, resample, project, threshold, mask, measure, filter-labels, plan-tiles, fuse-labels).
+      # Every ZarrSmith module except ZARRSMITH_CONVERSION has this same file, so Nextflow builds one
+      # environment for all of them.
+      # TESTING: ZarrSmith from the timelapse_fuse branch, pinned to commit 09d8f4e (not a release):
+      # time-lapse fuse-labels, --allocate_only/--write_regions, remote inputs. Put zarrsmith==<release>
+      # back in every ZarrSmith environment.yml once that release is published.
+      - zarrsmith[remote] @ git+https://github.com/embl-mif/zarrsmith.git@09d8f4eb438c0cee97439b09063852df5ba37fb1

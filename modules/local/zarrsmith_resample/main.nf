@@ -1,13 +1,9 @@
 process ZARRSMITH_RESAMPLE {
     tag "${meta.id}"
     label 'process_medium'
-    // `zarrsmith resample` (ZarrSmith 0.7.0): the image params.zarrsmith_container (conf/modules.config)
-    // when a container engine is enabled (Apptainer on the EMBL cluster), otherwise the conda
-    // environment in environment.yml. Conda is left out under a container engine: Nextflow would
-    // otherwise build and activate the environment as well, since conda stays enabled for the
-    // conda-only modules (ZARRSMITH_CONVERSION).
-    container params.zarrsmith_container
-    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
+    // `zarrsmith resample` (ZarrSmith): the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
+    // commit 09d8f4e, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
+    conda "${moduleDir}/environment.yml"
 
     input:
     // input_zarr: the image, or a NO_* sentinel when meta.input_uri gives it as a remote address
