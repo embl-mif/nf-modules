@@ -416,7 +416,7 @@ def _axis_names(multiscales: dict | None, ndim: int) -> list[str] | None:
 
 
 class _SpatialView:
-    """Lazy view of a label array with its non-spatial axes (t, c) fixed at index 0, so
+    """Lazy view of a label array with its non-spatial axes (t, c) fixed at one index, so
     indexing it reads only the requested part of the store, e.g. a neighbour's halo band."""
 
     def __init__(self, array, fixed: dict[int, int]):
@@ -434,13 +434,12 @@ class _SpatialView:
         return self._array[tuple(full)]
 
 
-def _open_label_array(path: str):
-    """Level 0 of a tile label store, reduced to its spatial axes (zyx or yx).
+def _level0(path: str):
+    """(level-0 array, its axis names or None) of a tile label store.
 
     The level-0 array is the first dataset of the store's NGFF ``multiscales``, so stores
     from ngff-zarr (``scale0/nuclei_labels``) and from ZarrSmith (``0``) both work; a
-    store without that metadata falls back to the ngff-zarr path. Non-spatial axes (t, c)
-    must have size 1: the pipeline stitches one timepoint and one channel per tile.
+    store without that metadata falls back to the ngff-zarr path.
     """
     import zarr
 
@@ -448,24 +447,43 @@ def _open_label_array(path: str):
     multiscales = _multiscales(group.attrs.asdict())
     datasets = (multiscales or {}).get("datasets") or []
     array = group[datasets[0]["path"]] if datasets else group[LEGACY_LABEL_ARRAY_PATH]
+    return array, _axis_names(multiscales, array.ndim)
 
-    names = _axis_names(multiscales, array.ndim)
+
+def time_size(path: str) -> int:
+    """Number of timepoints of a tile label store: the size of its t axis, 1 without one."""
+    array, names = _level0(path)
+    return int(array.shape[names.index("t")]) if names and "t" in names else 1
+
+
+def _open_label_array(path: str, t_index: int = 0):
+    """Level 0 of a tile label store at timepoint ``t_index`` of the store (its t axis),
+    reduced to its spatial axes (zyx or yx). The other non-spatial axes (c) must have size 1:
+    the pipeline stitches one channel per tile.
+    """
+    array, names = _level0(path)
     if names is not None:
         extra = [i for i, name in enumerate(names) if name not in SPATIAL_AXES]
     else:
         # No axis names (e.g. NGFF 0.6 coordinate systems): leading axes beyond zyx.
         extra = list(range(max(0, array.ndim - 3)))
-    big = {names[i] if names else i: array.shape[i] for i in extra if array.shape[i] != 1}
+    t_axis = names.index("t") if names and "t" in names else None
+    if t_axis is not None and not 0 <= t_index < array.shape[t_axis]:
+        raise ValueError(f"{path}: timepoint {t_index} out of range for {array.shape[t_axis]} timepoint(s).")
+    if t_axis is None and t_index != 0:
+        raise ValueError(f"{path}: no t axis, but timepoint {t_index} was asked for.")
+    big = {names[i] if names else i: array.shape[i] for i in extra if i != t_axis and array.shape[i] != 1}
     if big:
         raise ValueError(f"{path}: non-spatial axes must have size 1 to be stitched, got {big}.")
-    return _SpatialView(array, {i: 0 for i in extra})
+    return _SpatialView(array, {i: (t_index if i == t_axis else 0) for i in extra})
 
 
-def _load_full(path: str) -> np.ndarray:
-    return np.asarray(_open_label_array(path)[:])
+def _load_full(path: str, t_index: int = 0) -> np.ndarray:
+    return np.asarray(_open_label_array(path, t_index)[:])
 
 
-def _load_halo_band(path: str, direction: str, ndim: int, overlap: tuple[int, ...]) -> np.ndarray:
+def _load_halo_band(path: str, direction: str, ndim: int, overlap: tuple[int, ...],
+                    t_index: int = 0) -> np.ndarray:
     """Read only the shared halo band from a neighbor's zarr store -- never
     the full neighbor tile. Safe to re-slice inside `_add_boundary_edges`
     (it recomputes the same `neighbour_face` and reapplies it): this band's
@@ -473,7 +491,7 @@ def _load_halo_band(path: str, direction: str, ndim: int, overlap: tuple[int, ..
     touching-adjacency fallback `_halo_faces` uses when `overlap[axis]` is
     0), so re-slicing with the same face on it is a no-op."""
     _, neighbour_face = _halo_faces(direction, ndim, overlap)
-    array = _open_label_array(path)
+    array = _open_label_array(path, t_index)
     return np.ascontiguousarray(array[neighbour_face])
 
 
@@ -498,15 +516,31 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--background", type=int, default=0)
     parser.add_argument("--default-disaffinity", type=float, default=0.9)
 
-    parser.add_argument("--output", type=str, required=True)
+    # Time-lapses: a tile store (and its neighbours' stores) holds a batch of timepoints along t.
+    # The graph is built for each timepoint, and --output names one file per timepoint with "{t}",
+    # the timepoint of the time-lapse: --t-min (the store's first timepoint) + the index along t.
+    parser.add_argument("--t-min", type=int, default=0,
+                        help="Timepoint of the time-lapse at the first t index of the stores.")
+    parser.add_argument("--output", type=str, required=True,
+                        help='Graph JSON; with "{t}" in it, one per timepoint of a store with a t axis.')
 
     return parser
 
 
 def main() -> None:
     args = build_arg_parser().parse_args()
+    n_times = time_size(args.self_path)
+    if "{t}" not in args.output and n_times != 1:
+        raise ValueError(f"{args.self_path} holds {n_times} timepoints: give --output a name with "
+                         '"{t}" to write one graph per timepoint.')
+    for t_index in range(n_times):
+        output = args.output.replace("{t}", str(args.t_min + t_index))
+        match_timepoint(args, t_index, output)
 
-    self_seg = _load_full(args.self_path)
+
+def match_timepoint(args, t_index: int, output: str) -> None:
+    """The local graph of the tile at index ``t_index`` of its t axis, written to ``output``."""
+    self_seg = _load_full(args.self_path, t_index)
     ndim = self_seg.ndim
 
     if ndim == 3:
@@ -533,7 +567,7 @@ def main() -> None:
         if neighbor_tile_index is None:
             raise ValueError(f"--{direction}-path was given without --{direction}-tile-index")
 
-        band = _load_halo_band(path, direction, ndim, overlap)
+        band = _load_halo_band(path, direction, ndim, overlap, t_index)
         neighbors[direction] = _offset_labels(
             band, neighbor_tile_index * args.label_offset_step, args.background
         )
@@ -548,10 +582,10 @@ def main() -> None:
         default_disaffinity=args.default_disaffinity,
     )
 
-    with open(args.output, "w", encoding="utf-8") as handle:
+    with open(output, "w", encoding="utf-8") as handle:
         json.dump({"edges": edges.tolist(), "disaffinities": disaffinities.tolist()}, handle)
 
-    print(f"Wrote {len(edges)} edge(s) to {args.output}")
+    print(f"Wrote {len(edges)} edge(s) to {output}")
 
 
 if __name__ == "__main__":

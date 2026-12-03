@@ -6,18 +6,24 @@ labels as an OME-Zarr label image (CELLPOSE_SAM_ZARR_MIF).
 Reading and writing go through ZarrSmith:
 
 * the region (an ROI or one tile, plus its halo) is read with
-  ``ZarrManager.read_region`` at the chosen resolution level, from NGFF 0.4, 0.5 or
-  0.6 inputs;
+  ``ZarrManager.read_region`` at the chosen resolution level, one timepoint at a time and
+  only the segmented channels, from NGFF 0.4, 0.5 or 0.6 inputs, local or remote
+  (https://, s3://, gs://);
 * Cellpose segments the region with its halo, and only the region itself is kept;
-* the labels are written with ``ArrayManager(..., data_type="label")``: uint32, the
-  level's voxel size and units, and the translation of the region's first voxel, so
-  the store sits where the region is in the image. NGFF 0.4 inputs give 0.4 / zarr v2
+* the output is allocated once from the image (``allocate_zarr``: uint32 labels, the
+  level's voxel size and units, cropped to the region and the segmented timepoints, so
+  the store sits where the region is in the image), then every timepoint is written as
+  soon as it is segmented (``write_label_region``): only one timepoint is in memory, and
+  every finished timepoint is already on disk. NGFF 0.4 inputs give 0.4 / zarr v2
   outputs, 0.5 and 0.6 inputs give 0.5 / zarr v3 (``--ome-zarr-version`` overrides).
 
+Timepoints: the output holds the segmented timepoints from the first to the last; its
+index 0 is the first of them (timepoints in between that were not selected stay empty).
+
 Pyramid: by default the labels follow the source image from the segmented level on
-(same number of levels below it, same factors), sampled with "nearest" so ids are never
-mixed. ``--num-levels 1`` writes level 0 only (tiles of a tiled segmentation, which are
-only read at level 0 before they are fused).
+(same number of levels below it, same factors), sampled so ids are never mixed.
+``--num-levels 1`` writes level 0 only (tiles of a tiled segmentation, which are only
+read at level 0 before they are fused).
 
 Example:
     cellpose_sam_zarr.py -i image.ome.zarr -o labels.ome.zarr --channels 1 --diameter 30
@@ -29,12 +35,16 @@ import os
 import re
 from typing import Any
 
-import dask.array as da
 import numpy as np
 import zarr
 
-from zarrsmith.microscope_manager import ArrayManager, ZarrManager
-from zarrsmith.utils.dataset_ops import infer_downscale_factors
+from zarrsmith.microscope_manager import ZarrManager
+from zarrsmith.utils.allocate import allocate_zarr
+
+REMOTE_PREFIXES = ("http://", "https://", "s3://", "gs://")
+
+# Cellpose-SAM segments on at most this many channels (it drops extra ones, zero-pads missing ones).
+MAX_CELLPOSE_CHANNELS = 3
 
 SPATIAL = ("z", "y", "x")
 
@@ -93,7 +103,12 @@ def output_format(input_zarr: str, requested: str | None) -> tuple[str, int]:
     if requested is not None:
         version = str(requested).strip()
     else:
-        attrs = zarr.open_group(input_zarr, mode="r").attrs.asdict()
+        store = input_zarr
+        if str(input_zarr).lower().startswith(REMOTE_PREFIXES):
+            from zarrsmith.utils.remote import remote_store  # ZarrSmith with remote inputs (after 0.7.0)
+
+            store = remote_store(input_zarr)
+        attrs = zarr.open_group(store, mode="r").attrs.asdict()
         ome = attrs.get("ome")
         if isinstance(ome, dict):
             version = "0.5"  # 0.5 and 0.6 keep their metadata under "ome"
@@ -128,7 +143,11 @@ def _select_channels(shape: dict[str, int], channel_indices: list[int] | None) -
             raise ValueError(f"Input has no channel dimension, but --channels was provided: {channel_indices}")
         return None
     if channel_indices is None:
-        return list(range(shape["c"]))
+        # Cellpose-SAM uses at most MAX_CELLPOSE_CHANNELS channels (it drops the others)
+        selected = list(range(min(shape["c"], MAX_CELLPOSE_CHANNELS)))
+        print(f"No segmentation channels given: using channel(s) {selected} of {shape['c']} "
+              f"(Cellpose-SAM uses at most {MAX_CELLPOSE_CHANNELS}; --channels chooses them).")
+        return selected
     selected = [int(c) for c in channel_indices]
     if not selected:
         raise ValueError("--channels was provided but no channel indices were specified")
@@ -304,52 +323,20 @@ def segment_block(
 # Output
 # ---------------------------------------------------------------------------
 
-def write_labels(
-    output_zarr: str,
-    labels: np.ndarray,
-    label_axes: str,
-    md: dict,
-    level: int,
-    translation: dict[str, float],
-    chunks: tuple[int, ...],
-    ngff_version: str,
-    zarr_format: int,
-    num_levels: int | None,
-) -> None:
-    """Write ``labels`` as an OME-Zarr label image at ``translation``, with the voxel size
-    and units of ``level`` of the source (``md``), and its pyramid."""
-    spatial_in = [ax for ax in md["axes"] if ax in SPATIAL]
-    spatial_out = [ax for ax in label_axes if ax in SPATIAL]
-    level_scale = dict(zip(spatial_in, md["scales"][level]))
-    units_in = md.get("units") or ()
-    units = dict(zip(spatial_in, units_in)) if len(units_in) == len(spatial_in) else {}
-
-    out_md = {
-        "axes": label_axes,
-        "size": [tuple(labels.shape)],
-        "chunksize": [chunks],
-        "dtype": "uint32",
-        "data_type": "label",
-        "scales": [tuple(float(level_scale[ax]) for ax in spatial_out)],
-        "units": tuple(units.get(ax, "micrometer") for ax in spatial_out),
-        "translations": [{ax: float(translation[ax]) for ax in spatial_out}],
-    }
-    if "t" in label_axes:
-        for key in ("time_increment", "time_increment_unit"):
-            if md.get(key) is not None:
-                out_md[key] = md[key]
-
-    levels, factor = infer_downscale_factors(md, level)  # the source's pyramid from `level` on
-    if num_levels is not None:
-        levels = max(1, int(num_levels))
-    manager = ArrayManager([da.from_array(labels, chunks=chunks)], out_md)
-    if levels > 1:
-        manager.build_pyramid(num_levels=levels, downscale_factor=factor, method="nearest")
-    print(f"Writing {levels} level(s) (factor {factor if levels > 1 else '-'}), NGFF {ngff_version}, "
-          f"zarr v{zarr_format}, chunks {chunks}")
-    # drop_singleton=False keeps the axes as segmented (e.g. a t of 1 or a z of 1).
-    manager.to_zarr(output_zarr, ngff_version=ngff_version, zarr_format=zarr_format,
-                    drop_singleton=False, overwrite=True, progress=False)
+def read_timepoint(zm, level: int, selection: dict, halo, physical: bool, t: int | None,
+                   channels: list[int] | None):
+    """The halo-expanded region of one timepoint, with only the ``channels`` (in that order):
+    ``(data without t, its axes, the region of the first channel)``."""
+    sel = dict(selection, **({"t": t} if t is not None else {}))
+    regions = [zm.read_region(level, halo=halo, physical=physical, **sel, **({"c": c} if c is not None else {}))
+               for c in (channels or [None])]
+    axes = list(regions[0].axes)
+    data = (np.concatenate([r.data for r in regions], axis=axes.index("c")) if len(regions) > 1
+            else regions[0].data)
+    if "t" in axes:  # one timepoint
+        data = np.take(data, 0, axis=axes.index("t"))
+        axes.remove("t")
+    return data, axes, regions[0]
 
 
 # ---------------------------------------------------------------------------
@@ -404,17 +391,16 @@ def cellpose_zarr(
     if model is None:
         model = load_cellpose_model(cellpose_model_path)
 
-    masks, region = [], None
+    # The output covers the selected timepoints from the first to the last: its index 0 is
+    # timepoint t_first.
+    t_first = None if timepoints == [None] else min(timepoints)
+    out = None
     for t in timepoints:
-        sel = dict(selection, **({"t": t} if t is not None else {}))
-        region = zm.read_region(resolution_level, halo=halo_arg, physical=use_physical_units, **sel)
-        block = region.data
-        block_axes = list(region.axes)
-        if "t" in block_axes:  # one timepoint at a time
-            block = np.take(block, 0, axis=block_axes.index("t"))
-            block_axes.remove("t")
+        block, block_axes, region = read_timepoint(zm, resolution_level, selection, halo_arg,
+                                                   use_physical_units, t, channels)
+        # the block holds the selected channels only, in order
         mask = segment_block(
-            model, block, block_axes, channels, anisotropy,
+            model, block, block_axes, None if channels is None else list(range(len(channels))), anisotropy,
             diameter=diameter, flow_threshold=flow_threshold, cellprob_threshold=cellprob_threshold,
             do_3D=do_3D, flow3D_smooth=flow3D_smooth, stitch_threshold=stitch_threshold,
             niter=niter, min_size=min_size,
@@ -422,32 +408,46 @@ def cellpose_zarr(
         # Segmented with the halo; keep the region itself.
         mask_axes = [ax for ax in block_axes if ax != "c"]
         crop = dict(zip(region.axes, region.crop))
-        masks.append(mask[tuple(crop[ax] for ax in mask_axes)])
+        core = mask[tuple(crop[ax] for ax in mask_axes)]
+        if core.size and core.max() > np.iinfo(np.uint32).max:
+            raise ValueError(f"{int(core.max())} labels do not fit in uint32")
+        core = core.astype(np.uint32)
 
-    label_axes = "".join((["t"] if "t" in axes else []) + mask_axes)
-    labels = np.stack(masks) if "t" in axes else masks[0]
-    if labels.size and labels.max() > np.iinfo(np.uint32).max:
-        raise ValueError(f"{int(labels.max())} labels do not fit in uint32")
-    labels = labels.astype(np.uint32)
+        if out is None:  # the region in voxels is known now: create the empty label image
+            print(f"Region (voxel): { {ax: region.bounds[ax] for ax in spatial} }")
+            print(f"Region (physical): {region.physical_bounds('core')}")
+            print(f"Read with halo (voxel): { {ax: region.window[ax] for ax in spatial} }")
+            print(f"Halo read (voxel, before/after): {region.halo if selection else 'none (no ROI)'}")
+            out_crop = {ax: region.bounds[ax] for ax in spatial}
+            if t_first is not None:
+                out_crop["t"] = (t_first, max(timepoints) + 1)
+            extra = {"num_levels": max(1, int(num_levels))} if num_levels is not None else {}
+            print(f"Writing labels to {output_zarr} (NGFF {ngff_version}, zarr v{zarr_format})")
+            allocate_zarr(output_zarr, template=input_zarr, start_level=resolution_level, crop=out_crop,
+                          data_type="label", dtype="uint32", zarr_format=zarr_format, overwrite=True, **extra)
+            out = ZarrManager(output_zarr, mode="r+")
+
+        # this timepoint, and its pyramid levels
+        if t is None:
+            out.write_label_region(core)
+        else:
+            out.write_label_region(core[np.newaxis], t=slice(t - t_first, t - t_first + 1))
+        print(f"Timepoint {t} written" if t is not None else "Labels written")
 
     print(f"Processed resolution level: {resolution_level}")
     print(f"Processed timepoint(s): {timepoints}")
     print(f"Used channel(s): {channels}")
-    print(f"Region (voxel): { {ax: region.bounds[ax] for ax in spatial} }")
-    print(f"Region (physical): {region.physical_bounds('core')}")
-    print(f"Read with halo (voxel): { {ax: region.window[ax] for ax in spatial} }")
-    print(f"Halo read (voxel, before/after): {region.halo if selection else 'none (no ROI)'}")
-
-    chunks_in = dict(zip(axes, md["chunksize"][resolution_level])) if md.get("chunksize") else {}
-    chunks = tuple(min(int(chunks_in.get(ax, n)), int(n)) for ax, n in zip(label_axes, labels.shape))
-    print(f"Writing labels to {output_zarr}")
-    write_labels(output_zarr, labels, label_axes, md, resolution_level, region.core_translation(), chunks,
-                 ngff_version, zarr_format, num_levels)
+    print(f"Output: {len(out.metadata['size'])} level(s), chunks {out.metadata['chunksize'][0]}")
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("-i", "--input_zarr", type=str, required=True)
+    parser.add_argument("-i", "--input_zarr", type=str, required=True,
+                        help="OME-Zarr image: a local path, or https://, s3:// or gs:// (read with ZarrSmith).")
+    parser.add_argument("--storage_options", type=str, default=None,
+                        help='JSON fsspec options of a remote input, e.g. \'{"endpoint_url": "https://s3.example.org"}\' '
+                             "or '{\"profile\": \"lab\"}'. Credentials are refused: set them in the environment or "
+                             "a profile.")
     parser.add_argument("-o", "--output_zarr", type=str, required=True)
     parser.add_argument(
         "-c", "--channels", "--segmentation_channels", dest="segmentation_channels", type=str, nargs="+",
@@ -494,6 +494,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main() -> None:
     parser = build_arg_parser()
     args = parser.parse_args()
+    if args.storage_options:
+        # ZarrSmith after 0.7.0; parse_storage_options refuses credentials
+        from zarrsmith.cli.__arguments import parse_storage_options
+        from zarrsmith.utils.remote import set_storage_options
+
+        try:
+            set_storage_options(parse_storage_options(args.storage_options))
+        except argparse.ArgumentTypeError as exc:
+            parser.error(str(exc))
     try:
         segmentation_channels = _parse_index_cli_values(args.segmentation_channels, "--segmentation_channels/--channels")
     except ValueError as exc:

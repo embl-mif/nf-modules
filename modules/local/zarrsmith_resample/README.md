@@ -12,7 +12,7 @@ If `zarr_output` already holds a complete OME-Zarr, the step is skipped; an inco
 | Name | Type | Description |
 | --- | --- | --- |
 | `meta` | val | Sample map, see below |
-| `input_zarr` | path | Input OME-Zarr |
+| `input_zarr` | path | Input OME-Zarr, or a `NO_*` sentinel with `meta.input_uri`: a remote image (`https://`, `s3://`, `gs://`) read in place, with `params.storage_options` |
 
 ### `meta` keys
 | Key | Required | ZarrSmith option | Description |

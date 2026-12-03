@@ -7,8 +7,8 @@ It is an extended version of [`ZARRSMITH_FEATURE_EXTRACTION`](../zarrsmith_featu
 ## Input
 | Name | Type | Description |
 | --- | --- | --- |
-| `meta` | val | Sample map (`id`, `features_*` options and output name) |
-| `intensity_zarr` | path | Intensity OME-Zarr |
+| `meta` | val | Sample map (`id`, `features_*` options and output name; `intensity_uri`: a remote image to read in place instead of `intensity_zarr`, with `params.storage_options`) |
+| `intensity_zarr` | path | Intensity OME-Zarr, or a `NO_*` sentinel with `meta.intensity_uri`. A remote image needs a container with ZarrSmith after 0.7.0 (this module pins `zarrsmith:0.6.6`) |
 | `labels_zarr` | path | Label OME-Zarr |
 
 ## Output

@@ -11,26 +11,39 @@ size and every pixel-based setting (tile sizes, `cellpose_diameter`, ROI in voxe
 refers to the resampled grid. A row without a pixel size is not resampled: it is
 segmented and measured on the converted image, exactly as in `organoid_cyte`.
 
+An `input` can also be a remote OME-Zarr (`https://`, `s3://`, `gs://`): it is not
+converted, and is resampled (or segmented and measured) in place. Time-lapses are
+segmented and fused in batches of timepoints. Both work as in
+[organoid_cyte](../organoid_cyte/README.md#remote-images) and need a ZarrSmith release
+after 0.7.0.
+
 ## Steps
 
 1. `ZARRSMITH_CONVERSION` – convert the input to OME-Zarr (`zarrsmith convert`). Skipped
-   if the store already exists.
-2. `ZARRSMITH_RESAMPLE` – write a copy of the converted OME-Zarr with the new pixel
-   size (`zarrsmith resample`). Only for rows with a `pixel_size` (or with
+   if the store already exists, and for a remote OME-Zarr input.
+2. `ZARRSMITH_RESAMPLE` – write a local copy of the converted (or remote) OME-Zarr with
+   the new pixel size (`zarrsmith resample`). Only for rows with a `pixel_size` (or with
    `--pixel_size` set). Skipped if the store already exists.
 3. `TILED_CELLPOSE_SAM_ZARR` (subworkflow) – segment the image tile by tile and merge
    the result into the final label OME-Zarr (`labels_output`):
    1. `TILE_CONSTRUCTOR` – plan the tile grid with ZarrSmith (tile sizes, or
-      `max_tile_voxels`, and an optional ROI), with every tile's forward neighbours.
-   2. `CELLPOSE_SAM_ZARR_MIF` – segment every tile on a GPU. With `-resume`,
-      tiles already segmented in a previous run are reused.
-   3. `LOCAL_LABEL_MATCHER` – match labels between neighbouring tiles.
-   4. `LABEL_SOLVER` – solve the label-matching graph into a global mapping.
+      `max_tile_voxels`, and an optional ROI), with every tile's forward neighbours,
+      and read the number of timepoints.
+   2. `CELLPOSE_SAM_ZARR_MIF` – segment every tile on a GPU, one job per tile and
+      batch of `timepoints_per_job` timepoints. With `-resume`, tiles already
+      segmented in a previous run are reused.
+   3. `LOCAL_LABEL_MATCHER` – match labels between neighbouring tiles, per timepoint.
+   4. `LABEL_SOLVER` – solve the label-matching graph into a global mapping, per timepoint.
    5. `ZARRSMITH_FUSE_LABELS` – fuse the tiles into one `uint32` label image with
-      `zarrsmith fuse`, renumbered by the global mapping, its pyramid sampled
-      (never averaged) to follow the source image.
-4. `ZARRSMITH_FEATURE_EXTRACTION` – measure the labels against the (resampled) image
-   (`skimage.measure.regionprops`) and write a features CSV.
+      `zarrsmith fuse-labels`, renumbered by the mappings: `allocate` the output, one
+      `write` job per batch of timepoints (and share, `fuse_shares`), then
+      `ZARRSMITH_FUSE_LABELS_PYRAMID` builds the levels, sampled (never averaged) to
+      follow the source image.
+4. `ORGANOIDCYTE_FEATURE_EXTRACTION` – measure the labels against the (resampled) image
+   and write a features CSV.
+
+The flow is the one drawn in [organoid_cyte](../organoid_cyte/README.md#steps), with
+`ZARRSMITH_RESAMPLE` between the image and the tiling for rows with a pixel size.
 
 ## Input CSV
 
@@ -76,8 +89,8 @@ Same columns as [organoid_cyte](../organoid_cyte/README.md#2-tiled-cellpose-sam-
 `tile_size_x`, `tile_size_y`, `tile_size_z`, `max_tile_voxels`, `tile_resize`, `tile_overlap`, `resolution_level`,
 `use_physical_units`, `x_min` ... `z_max`, `cellpose_channels`, `cellpose_diameter`,
 `cellpose_niter`, `cellpose_flow_threshold`, `cellpose_cellprob_threshold`,
-`cellpose_halo`, `do_3D`, and `labels_output` (default
-`<outdir>/masks/<dataset_id>_merged_mask.ome.zarr`).
+`cellpose_halo`, `do_3D`, `timepoints_per_job`, `fuse_shares`, and `labels_output` (default
+`<outdir>/masks/<dataset_id>_merged_mask.ome.zarr`, on a filesystem every job sees).
 
 ### 4. Feature extraction
 
@@ -108,6 +121,9 @@ sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,,1,,,,,25,0,,,
 | `--label_offset_step` | `100000` | Label-ID offset between tiles. Must exceed the largest per-tile label count. |
 | `--multicut_beta` | `0.5` | `LABEL_SOLVER` edge-cut trade-off. |
 | `--cellpose_model_path` | none | Custom pretrained Cellpose model. Defaults to Cellpose-SAM. |
+| `--timepoints_per_job` | `5` | Time-lapses: timepoints per Cellpose job (per tile) and per fusion job, when a row has none. |
+| `--fuse_shares` | `1` | Fusion jobs per batch of timepoints, when a row has none. |
+| `--storage_options` | none | JSON fsspec options for remote images. See [organoid_cyte](../organoid_cyte/README.md#remote-images). |
 
 ## Running the workflow
 

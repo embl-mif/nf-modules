@@ -1,30 +1,90 @@
 # organoid_cyte
 
-Converts microscopy datasets to OME-Zarr, tiles each converted image, segments
-every tile with Cellpose-SAM, matches and merges labels across tile borders
-into one multiscale label OME-Zarr whose pyramid follows the converted image,
-and finally measures the labels against the converted image, writing one
-features CSV per dataset.
+Converts microscopy datasets to OME-Zarr (or reads a remote OME-Zarr in place), tiles
+each image, segments every tile with Cellpose-SAM, matches and merges labels across
+tile borders into one multiscale label OME-Zarr whose pyramid follows the image, and
+finally measures the labels against the image, writing one features CSV per dataset.
+
+Time-lapses are segmented in batches of timepoints (`timepoints_per_job`) and their
+labels are merged across tile borders within each timepoint. The labels of one
+image are fused by several ZarrSmith jobs in parallel.
+
+Requires a ZarrSmith release after 0.7.0 (see `zarrsmith_container` in
+[conf/modules.config](../../conf/modules.config)).
 
 ## Steps
 
 1. `ZARRSMITH_CONVERSION` – convert the input to OME-Zarr (`zarrsmith convert`). Skipped
-   if the store already exists.
-2. `TILED_CELLPOSE_SAM_ZARR` (subworkflow) – segment the converted image tile
-   by tile and merge the result into the final label OME-Zarr (`labels_output`):
+   if the store already exists, and for a remote OME-Zarr input (`https://`, `s3://`,
+   `gs://`), which every step reads in place.
+2. `TILED_CELLPOSE_SAM_ZARR` (subworkflow) – segment the image tile by tile and merge
+   the result into the final label OME-Zarr (`labels_output`):
    1. `TILE_CONSTRUCTOR` – plan the tile grid with ZarrSmith (tile sizes, or
-      `max_tile_voxels`, and an optional ROI), with every tile's forward neighbours.
-   2. `CELLPOSE_SAM_ZARR_MIF` – segment every tile on a GPU. With `-resume`,
-      tiles already segmented in a previous run are reused (see
+      `max_tile_voxels`, and an optional ROI), with every tile's forward neighbours,
+      and read the number of timepoints.
+   2. `CELLPOSE_SAM_ZARR_MIF` – segment every tile on a GPU, one job per tile and
+      batch of `timepoints_per_job` timepoints (one job per tile without a `t` axis).
+      With `-resume`, tiles already segmented in a previous run are reused (see
       [Tile segmentations](#tile-segmentations)).
-   3. `LOCAL_LABEL_MATCHER` – match labels between neighbouring tiles.
-   4. `LABEL_SOLVER` – solve the label-matching graph into a global mapping.
+   3. `LOCAL_LABEL_MATCHER` – match labels between neighbouring tiles, for each
+      timepoint of the batch.
+   4. `LABEL_SOLVER` – solve the label-matching graph into a global mapping, one per
+      timepoint.
    5. `ZARRSMITH_FUSE_LABELS` – fuse the tiles into one `uint32` label image with
-      `zarrsmith fuse-labels`, renumbered by the global mapping, its pyramid sampled
-      (never averaged) to follow the source image.
-3. `ZARRSMITH_FEATURE_EXTRACTION` – measure the label OME-Zarr against the
-   converted OME-Zarr (`skimage.measure.regionprops`) and write a features CSV.
-   Runs per dataset once its labels are complete.
+      `zarrsmith fuse-labels`, renumbered by the mappings, in three steps:
+      `allocate` the output (every level, empty), one `write` job per batch of
+      timepoints and share of the regions (`fuse_shares`), then
+      `ZARRSMITH_FUSE_LABELS_PYRAMID` builds the levels, sampled (never averaged) to
+      follow the source image.
+3. `ORGANOIDCYTE_FEATURE_EXTRACTION` – measure the label OME-Zarr against the image
+   (`skimage.measure.regionprops`, intensity percentiles and local background) and write a features CSV. Runs per dataset once
+   its labels are complete.
+
+```mermaid
+flowchart TD
+    csv[/"input CSV<br/>one dataset per row"/]
+    remote{"input is a remote<br/>OME-Zarr?"}
+    conv["ZARRSMITH_CONVERSION<br/>zarrsmith convert<br/>(skipped if the store exists)"]
+    img(["OME-Zarr image<br/>local, or https:// s3:// gs:// read in place"])
+    feat["ORGANOIDCYTE_FEATURE_EXTRACTION<br/>regionprops, percentiles and<br/>local background of labels vs image"]
+    out_csv[("features CSV<br/>outdir/measurements")]
+
+    subgraph tiled ["TILED_CELLPOSE_SAM_ZARR (subworkflow), per image"]
+        tc["TILE_CONSTRUCTOR<br/>tile plan + forward neighbours,<br/>number of timepoints"]
+        cp["CELLPOSE_SAM_ZARR_MIF<br/>one GPU job per tile<br/>x batch of timepoints"]
+        lm["LOCAL_LABEL_MATCHER<br/>one job per tile x batch:<br/>one graph per timepoint"]
+        ls["LABEL_SOLVER<br/>one multicut per timepoint"]
+        al["ZARRSMITH_FUSE_LABELS allocate<br/>every level, empty"]
+        wr["ZARRSMITH_FUSE_LABELS write<br/>one job per batch x share:<br/>level 0 of its timepoints"]
+        py["ZARRSMITH_FUSE_LABELS_PYRAMID<br/>coarser levels, once every<br/>write job is recorded"]
+        tc -->|"tiles x batches"| cp
+        cp -->|"stores of one batch<br/>(all its tiles)"| lm
+        lm -->|"graphs of one timepoint<br/>(all its tiles)"| ls
+        cp -->|"every store of the image"| al
+        al --> wr
+        ls -->|"mappings of one batch"| wr
+        wr -->|"every write job"| py
+    end
+
+    out_labels[("label OME-Zarr<br/>labels_output")]
+
+    csv --> remote
+    remote -->|"no"| conv
+    conv --> img
+    remote -->|"yes"| img
+    img --> tc
+    img -->|"pyramid levels"| al
+    py --> out_labels
+    img --> feat
+    out_labels -->|"joined by dataset_id"| feat
+    feat --> out_csv
+```
+
+Datasets, tiles and batches run in parallel, and each step waits only for its own
+part: matching starts once every tile of a batch is segmented, solving once every
+graph of a timepoint is in, and a write job once the output is allocated and the
+mappings of its batch are solved. The allocation needs every tile store of the
+image (it reads their positions), so it waits for all of that image's segmentation.
 
 ## Input CSV
 
@@ -38,7 +98,7 @@ path, or blank to use the default.
 
 | CSV column | Required | Default if not set | Description |
 | --- | --- | --- | --- |
-| `input` | **yes** | – | Path to the input microscopy dataset. |
+| `input` | **yes** | – | Path to the input microscopy dataset, or the address of a remote OME-Zarr (`https://`, `s3://`, `gs://`), read in place: the conversion columns are then ignored. |
 | `dataset_id` | no | `<input basename>_<row number>` | Identifier used in task names and default output names. Keep it unique within the CSV. |
 
 ### 1. Conversion (`zarrsmith convert`)
@@ -89,7 +149,7 @@ All columns are optional.
 
 | CSV column | Default if not set | Description |
 | --- | --- | --- |
-| `cellpose_channels` | all channels | Channel indices to segment (`;`, `,` or space-separated). |
+| `cellpose_channels` | the first 3 channels | Channel indices to segment (`;`, `,` or space-separated). Cellpose-SAM uses at most 3. |
 | `cellpose_diameter` | auto-estimated by Cellpose | Expected cell diameter in pixels. |
 | `cellpose_niter` | Cellpose default | Number of mask-reconstruction iterations. |
 | `cellpose_flow_threshold` | `0.4` | Cellpose flow-error threshold. |
@@ -101,11 +161,16 @@ All columns are optional.
 
 | CSV column | Default if not set | Description |
 | --- | --- | --- |
-| `labels_output` | `<outdir>/masks/<dataset_id>_merged_mask.ome.zarr` | Path of the final label OME-Zarr. |
+| `labels_output` | `<outdir>/masks/<dataset_id>_merged_mask.ome.zarr` | Path of the final label OME-Zarr, on a filesystem every job sees. |
+| `timepoints_per_job` | `--timepoints_per_job` (`5`) | Time-lapses: timepoints segmented by one Cellpose job (per tile) and fused by one ZarrSmith job. A Cellpose job reads, segments and writes one timepoint at a time, so this sets its run time, not its memory. |
+| `fuse_shares` | `--fuse_shares` (`1`) | Fusion jobs per batch of timepoints, each writing a share of the regions of level 0 (for one large image). |
 
-`ZARRSMITH_FUSE_LABELS` writes the merged labels directly to `labels_output`. Their
-pyramid follows the image from `resolution_level` on. An existing store at
-`labels_output` is replaced when the step runs.
+The fusion jobs write the merged labels directly to `labels_output`: `allocate`
+replaces an existing store, the `write` jobs fill level 0, and the pyramid, which
+follows the image from `resolution_level` on, is built once ZarrSmith has a record
+of every write job (`<labels_output name>.write_regions/`, next to it). If a write
+job failed, the pyramid step lists the missing timepoints or shares; relaunch with
+`-resume` to rerun only those jobs.
 
 ### 3. Feature extraction
 
@@ -134,6 +199,13 @@ sample_01,/g/mif-hd/shared/data/sample_01.ome.tiff,opera,/scratch/user/zarr/samp
 sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,,,,,,25,0,False,,,
 ```
 
+A remote OME-Zarr time-lapse, segmented 10 timepoints per job:
+
+```csv
+dataset_id,input,tile_size_x,tile_size_y,tile_overlap,cellpose_diameter,timepoints_per_job
+embryo_01,s3://bucket/embryo_01.ome.zarr,1024,1024,64,30,10
+```
+
 ## Parameters
 
 | Parameter | Default | Purpose |
@@ -146,6 +218,29 @@ sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,,,,,,25,0,False,,,
 | `--label_offset_step` | `100000` | Label-ID offset between tiles. Must exceed the largest per-tile label count. |
 | `--multicut_beta` | `0.5` | `LABEL_SOLVER` edge-cut trade-off. |
 | `--cellpose_model_path` | none | Custom pretrained Cellpose model. Defaults to Cellpose-SAM. |
+| `--timepoints_per_job` | `5` | Time-lapses: timepoints per Cellpose job (per tile) and per fusion job, when a row has none. |
+| `--fuse_shares` | `1` | Fusion jobs per batch of timepoints, when a row has none. |
+| `--storage_options` | none | JSON fsspec options for remote images, e.g. `'{"endpoint_url": "https://s3.example.org"}'` or `'{"profile": "lab"}'`. See [Remote images](#remote-images). |
+
+## Remote images
+
+An `input` at `https://`, `s3://` or `gs://` must be an OME-Zarr. It is not converted
+or copied: tiling, segmentation, the pyramid of the labels and the measurements read
+it in place, so only the levels and tiles they need are downloaded. Outputs are
+always local paths.
+
+- Public S3 buckets are read anonymously when no AWS credentials are set.
+- Another S3 service, an AWS profile or a requester-pays bucket: `--storage_options`.
+- Private data: never put credentials in the CSV, `--storage_options` or a config
+  (ZarrSmith refuses credential keys there). Keep them in an AWS profile
+  (`~/.aws`, then `--storage_options '{"profile": "NAME"}'`) or in the environment
+  of the jobs; ask your cluster admins how to provide them to batch jobs.
+- Remote images need ZarrSmith after 0.7.0 in every image that reads them, including
+  `ORGANOIDCYTE_FEATURE_EXTRACTION`, which pins `ghcr.io/embl-mif/zarrsmith:0.6.6`.
+- Plain `https://` object storage works for reading one image; reading large levels
+  over the network is slower than from the cluster filesystem, so segment at a
+  coarser `resolution_level` to try a dataset first.
+
 
 ## Tile segmentations
 

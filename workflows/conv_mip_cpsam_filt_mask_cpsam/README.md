@@ -26,7 +26,7 @@ segmentation, once for the final one.
 
 One dataset per row. Required columns:
 
-- `input`: path to the input microscopy dataset.
+- `input`: path to the input microscopy dataset, or the address of a remote OME-Zarr (`https://`, `s3://`, `gs://`): it is not converted, the MIP step reads it in place (needs ZarrSmith after 0.7.0), and the conversion columns are ignored.
 - `seed_channels`: channel index/indices (in the MIP output) the seed
   Cellpose run segments on, separated by `;`, `,` or whitespace (e.g. `2` or
   `0;2`).
@@ -141,6 +141,7 @@ sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,sample_02.ome.zarr,,2,2
 | `--default_outdir` | `results` | Base directory for every `*_output` column when a row leaves it blank. |
 | `--resolution_level` | `0` | Pyramid level for the final Cellpose run when a row has none. |
 | `--cellpose_model_path` | none | Custom pretrained Cellpose model, used for **both** the seed and final segmentation runs. Defaults to Cellpose-SAM. |
+| `--storage_options` | none | JSON fsspec options for remote inputs, e.g. `'{"endpoint_url": "https://s3.example.org"}'` or `'{"profile": "lab"}'`. Never credentials (ZarrSmith refuses them): public buckets are read anonymously, private ones with an AWS profile or the job environment. |
 
 ## Running the workflow
 

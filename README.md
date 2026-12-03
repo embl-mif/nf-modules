@@ -66,7 +66,7 @@ override any parameter on the command line (`--<parameter> <value>`).
 | Convert, make a 2D maximum-intensity projection (MIP) and segment the MIP | [conv_mip_cellpose](workflows/conv_mip_cellpose/README.md) |
 | Segment a MIP in two passes: seed segmentation, filter objects by size/shape, then a final segmentation guided by the filtered seeds | [conv_mip_cpsam_filt_mask_cpsam](workflows/conv_mip_cpsam_filt_mask_cpsam/README.md) |
 | Do the above and also measure endothelial cell morphology, edge-band intensities and cell-free area | [endo_morph](workflows/endo_morph/README.md) |
-| Convert, segment tile by tile, and extract per-object features (organoid FACS-style analysis) | [organoid_cyte](workflows/organoid_cyte/README.md) |
+| Convert (or read a remote OME-Zarr in place), segment tile by tile, also time-lapses in batches of timepoints, and extract per-object features (organoid FACS-style analysis) | [organoid_cyte](workflows/organoid_cyte/README.md) |
 | Do the above on images resampled to a new pixel size | [resample_organoid_cyte](workflows/resample_organoid_cyte/README.md) |
 | Measure features of existing labels against an existing image | [feature_extraction](workflows/feature_extraction/README.md) |
 | Analyse gastruloids cell by cell (LSM980 CZI): tissue mask, 3D nuclei segmentation, intensity correction along z, populations and tissue shape | [gastruloid_sc](workflows/gastruloid_sc/README.md) |

@@ -222,6 +222,36 @@ class Utils {
         return normalized != null ? "${flag} ${normalized}" : ""
     }
 
+    // One shell word, single-quoted: safe for paths, URLs and JSON.
+    static String shellQuote(def value) {
+        return "'" + value.toString().replace("'", "'\"'\"'") + "'"
+    }
+
+    // --storage_options of the ZarrSmith commands and scripts that read a remote image
+    // (params.storage_options: JSON fsspec options, e.g. {"endpoint_url": "https://s3.example.org"}).
+    // ZarrSmith refuses credentials there: they come from the environment or a profile.
+    static String storageOptionsArg(def value) {
+        def text = normalizeOptionalText(value)
+        return text ? "--storage_options ${shellQuote(text)}" : ""
+    }
+
+    // An http(s)://, s3:// or gs:// address: read in place by ZarrSmith, never staged by Nextflow.
+    static boolean isRemote(def value) {
+        return value != null && (value.toString() =~ /(?i)^(https?|s3|gs):\/\//).find()
+    }
+
+    // The input column of a CSV row when it is a remote OME-Zarr, as the address to read in place;
+    // null for a local input (to stage, and convert where the workflow does).
+    static String remoteInput(def value) {
+        def text = normalizeOptionalText(value)
+        return isRemote(text) ? text : null
+    }
+
+    // Default dataset name of a remote store: its last path segment without .ome.zarr or .zarr.
+    static String remoteName(String uri) {
+        return uri.tokenize('/').last().replaceAll(/(?i)(\.ome)?\.zarr$/, '')
+    }
+
     static String requireColumnValue(def row, String columnName) {
         def value = row[columnName]
         if (value == null || !value.toString().trim()) {

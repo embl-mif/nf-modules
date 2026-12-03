@@ -118,7 +118,12 @@ def parse_args():
             "features to a CSV."
         )
     )
-    parser.add_argument("--intensity", required=True, type=Path)
+    # a str, not a Path: a remote address (https://, s3://, gs://) must keep its "//"
+    parser.add_argument("--intensity", required=True, type=str,
+                        help="Intensity OME-Zarr: a local path, or https://, s3:// or gs:// (ZarrSmith after 0.7.0).")
+    parser.add_argument("--storage-options", type=str, default=None,
+                        help='JSON fsspec options of a remote intensity image, e.g. \'{"profile": "lab"}\'. '
+                             "Credentials are refused: set them in the environment or a profile.")
     parser.add_argument("--labels", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--intensity-resolution-level", type=int, default=0)
@@ -637,6 +642,12 @@ def main():
     if threads < 1:
         raise ValueError(f"--threads must be >= 1, got {threads}")
 
+    if args.storage_options:
+        # ZarrSmith after 0.7.0; parse_storage_options refuses credentials
+        from zarrsmith.cli.__arguments import parse_storage_options
+        from zarrsmith.utils.remote import set_storage_options
+
+        set_storage_options(parse_storage_options(args.storage_options))
     intensity_source = mm.ZarrManager(str(args.intensity))
     intensity_axes = intensity_source.metadata["axes"].lower()
     if args.intensity_resolution_level < 0 or args.intensity_resolution_level >= len(intensity_source.data):

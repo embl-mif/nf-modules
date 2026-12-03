@@ -4,6 +4,8 @@ process ORGANOIDCYTE_FEATURE_EXTRACTION {
     container 'ghcr.io/embl-mif/zarrsmith:0.6.6'
 
     input:
+    // intensity_zarr: the image, or a NO_* sentinel when meta.intensity_uri gives it as a remote address
+    // (https://, s3://, gs://), read in place (needs an image with ZarrSmith after 0.7.0)
     tuple val(meta), path(intensity_zarr), path(labels_zarr)
 
     output:
@@ -30,6 +32,10 @@ process ORGANOIDCYTE_FEATURE_EXTRACTION {
     // Unset -> the script's default ring width (5 cell radii); 0 disables the background columns.
     def backgroundRadiusArg = meta.features_background_radius != null ? "--background-radius ${shellQuote(meta.features_background_radius)}" : ""
 
+    def intensity = Utils.normalizeOptionalText(meta.intensity_uri) ?: intensity_zarr
+    def storage_options = Utils.normalizeOptionalText(params.get('storage_options'))
+    def storageOptionsArg = storage_options ? "--storage-options ${Utils.shellQuote(storage_options)}" : ""
+
     """
     if [ -e ${shellQuote(output_csv)} ]; then
         echo "Output already exists, skipping feature extraction: ${output_csv}"
@@ -37,7 +43,7 @@ process ORGANOIDCYTE_FEATURE_EXTRACTION {
         mkdir -p \$(dirname ${shellQuote(output_csv)})
 
         extract_organoidcyte_features.py \
-            --intensity "${intensity_zarr}" \
+            --intensity ${shellQuote(intensity)} \
             --labels "${labels_zarr}" \
             --output "${output_csv}" \
             --dataset-id ${shellQuote(meta.id)} \
@@ -48,6 +54,7 @@ process ORGANOIDCYTE_FEATURE_EXTRACTION {
             ${extraIntensityPropertiesArg} \
             ${intensityPercentilesArg} \
             ${backgroundRadiusArg} \
+            ${storageOptionsArg} \
             --threads ${task.cpus}
     fi
 

@@ -10,6 +10,8 @@ process ZARRSMITH_MIP {
     conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
+    // input_zarr: the image, or a NO_* sentinel when meta.input_uri gives it as a remote address
+    // (https://, s3://, gs://), read in place with params.storage_options
     tuple val(meta), path(input_zarr)
 
     output:
@@ -25,6 +27,8 @@ process ZARRSMITH_MIP {
     def shellQuote = { value ->
         "'${value.toString().replace("'", "'\"'\"'")}'"
     }
+    def input = Utils.normalizeOptionalText(meta.input_uri) ?: input_zarr
+    def storageOptionsArg = Utils.storageOptionsArg(params.get('storage_options'))
 
     // Keep this script indented with spaces only: Nextflow dedents it, and stray tabs
     // leave the END_VERSIONS heredoc terminator indented, so bash never closes it.
@@ -41,8 +45,9 @@ process ZARRSMITH_MIP {
 
         # maximum intensity projection along z, on every pyramid level
         zarrsmith project \
-            -i "${input_zarr}" \
-            -z "${output_mip}"
+            -i ${shellQuote(input)} \
+            -z "${output_mip}" \
+            ${storageOptionsArg}
     fi
 
     if [ ! -e ${shellQuote(output_mip)}/zarr.json ] && [ ! -e ${shellQuote(output_mip)}/.zgroup ]; then

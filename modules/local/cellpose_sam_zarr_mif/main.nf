@@ -111,6 +111,11 @@ process CELLPOSE_SAM_ZARR_MIF {
     // Tiles are only read at level 0 (LOCAL_LABEL_MATCHER, ZARRSMITH_FUSE_LABELS): no pyramid.
     // Untiled outputs keep a pyramid that follows the source image.
     def num_levels_arg = meta.is_tiled ? "--num-levels 1" : ""
+    // A batch of a time-lapse: the timepoints to segment ("0 1 2"), written along t of the output
+    // store. Unset: every timepoint of the image.
+    def timepoints_arg = Utils.optionalCliArg("--timepoints", meta.timepoints)
+    // fsspec options of a remote image (https://, s3://, gs://), e.g. an S3 endpoint; never credentials.
+    def storage_options_arg = Utils.storageOptionsArg(params.get('storage_options'))
     def args = task.ext.args ?: ''
 
     """
@@ -135,6 +140,8 @@ process CELLPOSE_SAM_ZARR_MIF {
         ${do_3D_arg} \
         ${flow3D_smooth_arg} \
         ${num_levels_arg} \
+        ${timepoints_arg} \
+        ${storage_options_arg} \
         ${args}
 
     ${Utils.shellLinkOutput(output_zarr)}

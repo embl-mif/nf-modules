@@ -5,7 +5,7 @@ Builds one tile's contribution to the region-adjacency graph used for multicut s
 ## Input
 | Name | Type | Description |
 | --- | --- | --- |
-| `meta` | val | Sample map (`id`, tile index, overlaps) |
+| `meta` | val | Sample map (`id`, tile index, overlaps; for a time-lapse batch `t_min`, `t_max` and `tile_dataset_id`) |
 | `self_zarr` | path | This tile's label zarr |
 | `right_zarr`, `bottom_zarr`, `behind_zarr` | path | Neighbour label zarrs (placeholders when the neighbour does not exist) |
 
@@ -14,4 +14,4 @@ Each label zarr is read at level 0, the first dataset of its NGFF `multiscales` 
 ## Output
 | Name | Type | Description |
 | --- | --- | --- |
-| `local_graph` | `tuple(meta, json)` | Local graph (`*.json`), input of `LABEL_SOLVER` |
+| `local_graph` | `tuple(meta, json)` | Local graph (`*.json`), input of `LABEL_SOLVER`. For a time-lapse batch (`meta.t_min` set), one graph per timepoint, `<tile_dataset_id>_t<T>_local_graph.json` with `T` the timepoint of the time-lapse: the stores hold `t_max - t_min` timepoints along `t`, matched one at a time against the same timepoint of the neighbours |

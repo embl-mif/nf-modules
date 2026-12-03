@@ -34,10 +34,12 @@ workflow {
         .splitCsv(header: true)
         .map { row ->
             def index = row_index.getAndIncrement()
-            def input_dataset = file(row.input, checkIfExists: true)
+            // A remote OME-Zarr (https://, s3://, gs://) is not converted: read in place.
+            def remote_input = Utils.remoteInput(row.input)
+            def input_dataset = remote_input ?: file(row.input, checkIfExists: true)
+            def input_name = remote_input ? Utils.remoteName(remote_input) : input_dataset.simpleName
 
-            def dataset_id = Utils.normalizeOptionalText(row.dataset_id)
-                ?: "${input_dataset.simpleName}_${index + 1}"
+            def dataset_id = (Utils.normalizeOptionalText(row.dataset_id) ?: "${input_name}_${index + 1}").toString()
 
             def zarr_output = Utils.normalizeOptionalText(row.output)
                 ? Utils.resolveOutput(row, 'output', null, dataset_id)
@@ -53,14 +55,21 @@ workflow {
                 labels_output: labels_output,
             ]
 
-            tuple(meta, input_dataset)
+            tuple(meta + [remote_input: remote_input != null], input_dataset)
+        }
+        .branch { meta, _input ->
+            remote: meta.remote_input
+            local: true
         }
 
-    ZARRSMITH_CONVERSION(zarrsmith_inputs_ch)
+    ZARRSMITH_CONVERSION(zarrsmith_inputs_ch.local)
+
+    // the converted images, and the remote ones as they are (addresses, read in place)
+    ch_images = ZARRSMITH_CONVERSION.out.zarr.mix(zarrsmith_inputs_ch.remote)
 
     // Stage 2: Cellpose. Own meta with only the keys the module reads, and its own
     // zarr_output so it never writes over the converted image.
-    ch_cellpose_inputs = ZARRSMITH_CONVERSION.out.zarr
+    ch_cellpose_inputs = ch_images
         .map { meta, zarr_path ->
             def (local_image, image_uri) = Utils.splitImageInput(
                 zarr_path,

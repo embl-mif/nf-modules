@@ -13,7 +13,7 @@ The tiles are planned by `zarrsmith plan-tiles` (branch `consolidated_translatio
 | --- | --- | --- |
 | `meta` | val | Sample map, see below |
 | `local_image` | path | Source OME-Zarr (or a `NO_*` sentinel when given by URI) |
-| `image_uri` | val | URI of the source OME-Zarr, or empty |
+| `image_uri` | val | URI of the source OME-Zarr (`https://`, `s3://`, `gs://`, read in place with `params.storage_options`), or empty |
 
 ### `meta` keys
 | Key | Description |
@@ -31,6 +31,7 @@ The tiles are planned by `zarrsmith plan-tiles` (branch `consolidated_translatio
 ## Output
 | Name | Type | Description |
 | --- | --- | --- |
+| `size_t` | `tuple(meta, env)` | Number of timepoints of the image (its `t` axis), `0` without one: for splitting a time-lapse into batches |
 | `tiles` | `tuple(meta, csv)` | Tile table (`*_tiles.csv`). `tile_size_<ax>`/`tile_overlap_<ax>` are the planned values; an axis left whole reports its ROI length and overlap 0 |
 
 Each row also names its forward neighbours from the tile plan: `right_dataset_id`/`right_tile_index` (next tile along x), `bottom_*` (along y) and `behind_*` (along z), blank at the end of an axis. LOCAL_LABEL_MATCHER compares each pair of touching tiles once, from the lower tile's side.

@@ -5,8 +5,8 @@ Creates a multiscale OME-Zarr holding the maximum-intensity projection over Z of
 ## Input
 | Name | Type | Description |
 | --- | --- | --- |
-| `meta` | val | Sample map (`id`, `zarr_output`) |
-| `input_zarr` | path | Input OME-Zarr with a Z axis |
+| `meta` | val | Sample map (`id`, `zarr_output`; `input_uri`: a remote image to read in place instead of `input_zarr`, with `params.storage_options`) |
+| `input_zarr` | path | Input OME-Zarr with a Z axis, or a `NO_*` sentinel with `meta.input_uri` |
 
 ## Output
 | Name | Type | Description |

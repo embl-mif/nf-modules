@@ -10,6 +10,8 @@ process ZARRSMITH_RESAMPLE {
     conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
+    // input_zarr: the image, or a NO_* sentinel when meta.input_uri gives it as a remote address
+    // (https://, s3://, gs://), read in place with params.storage_options
     tuple val(meta), path(input_zarr)
 
     output:
@@ -51,7 +53,7 @@ process ZARRSMITH_RESAMPLE {
 
     def commandParts = [
         'zarrsmith', 'resample',
-        '--input_path', shellQuote(input_zarr),
+        '--input_path', shellQuote(Utils.normalizeOptionalText(meta.input_uri) ?: input_zarr),
         '--zarr_path', shellQuote(output_zarr),
         '--pixel_size'
     ] + pixelSizes.collect { shellQuote(it) }
@@ -69,6 +71,11 @@ process ZARRSMITH_RESAMPLE {
     }
     if (isPresent(meta.num_workers)) {
         commandParts.addAll(['--num_workers', shellQuote(meta.num_workers)])
+    }
+
+    def storageOptionsArg = Utils.storageOptionsArg(params.get('storage_options'))
+    if (storageOptionsArg) {
+        commandParts.add(storageOptionsArg)
     }
 
     def command = commandParts.join(' ')

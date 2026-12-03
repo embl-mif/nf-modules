@@ -25,7 +25,12 @@ process LOCAL_LABEL_MATCHER {
     def behind_path_arg  = meta.behind_dataset_id ? "--behind-path ${behind_zarr}" : ""
     def behind_index_arg = Utils.optionalCliArg("--behind-tile-index", meta.behind_tile_index)
     def z_overlap_arg    = Utils.optionalCliArg("--tile-overlap-z", meta.tile_overlap_z)
-    def output_json      = "${meta.id}_local_graph.json"
+    // A time-lapse tile store holds a batch of timepoints from meta.t_min on: one graph per
+    // timepoint, named after the tile and the timepoint of the time-lapse ({t}). Other stores:
+    // one graph, as before.
+    def is_timelapse     = meta.t_min != null
+    def output_json      = is_timelapse ? "${meta.tile_dataset_id}_t{t}_local_graph.json" : "${meta.id}_local_graph.json"
+    def t_min_arg        = is_timelapse ? "--t-min ${meta.t_min}" : ""
 
     if (meta.label_offset_step == null) {
         throw new IllegalArgumentException("label_offset_step is required in meta for LOCAL_LABEL_MATCHER")
@@ -42,15 +47,16 @@ process LOCAL_LABEL_MATCHER {
         ${right_path_arg} ${right_index_arg} \\
         ${bottom_path_arg} ${bottom_index_arg} \\
         ${behind_path_arg} ${behind_index_arg} \\
-        --output ${output_json}
+        ${t_min_arg} \\
+        --output '${output_json}'
     """
 
     stub:
-    def output_json = "${meta.id}_local_graph.json"
+    def outputs = meta.t_min != null
+        ? ((meta.t_min as int)..<(meta.t_max as int)).collect { t -> "${meta.tile_dataset_id}_t${t}_local_graph.json" }
+        : ["${meta.id}_local_graph.json"]
     """
-    cat > ${output_json} <<-END_LOCAL_GRAPH
-    {"edges": [], "disaffinities": []}
-    END_LOCAL_GRAPH
+    for f in ${outputs.join(' ')}; do echo '{"edges": [], "disaffinities": []}' > "\$f"; done
     """
 }
 

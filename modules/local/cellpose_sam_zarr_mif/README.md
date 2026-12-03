@@ -12,9 +12,9 @@ Reading and writing go through ZarrSmith. The module runs in the conda environme
 ## Input
 | Name | Type | Description |
 | --- | --- | --- |
-| `meta` | val | Sample map (`id`, plus Cellpose options such as `segmentation_channels`, `diameter`, `flow_threshold`, `cellprob_threshold`, `do_3D`, `flow3D_smooth` (sigma of the 3D flow smoothing, with `do_3D`), `halo`, `resolution_level`, the ROI `x_min` ... `z_max`, `is_tiled`) |
+| `meta` | val | Sample map (`id`, plus Cellpose options such as `segmentation_channels`, `diameter`, `flow_threshold`, `cellprob_threshold`, `do_3D`, `flow3D_smooth` (sigma of the 3D flow smoothing, with `do_3D`), `halo`, `resolution_level`, the ROI `x_min` ... `z_max`, `is_tiled`, `timepoints`: the timepoints to segment, e.g. `"0 1 2"`, written along `t` of the output, one at a time; default every timepoint. Without `segmentation_channels`, the first 3 channels, the most Cellpose-SAM uses) |
 | `local_image` | path | Local OME-Zarr to segment |
-| `image_uri` | val | Path given as a value instead of `local_image` (local paths only: remote stores are not supported) |
+| `image_uri` | val | Image given as a value instead of `local_image`: a local path, or a remote OME-Zarr (`https://`, `s3://`, `gs://`; ZarrSmith after 0.7.0), read in place with `params.storage_options` |
 | `pretrained_cellpose_model` | path | Optional custom Cellpose model file |
 
 ## Output

@@ -19,6 +19,7 @@ workflow {
     def multicut_beta     = params.multicut_beta     ?: 0.5
 
     def row_index = new java.util.concurrent.atomic.AtomicInteger(0)
+    def noImageSentinel = file("${workflow.projectDir.getParent().getParent()}/assets/NO_FILE")
 
     input_csv_ch = Channel
         .fromPath(params.input_csv, checkIfExists: true)
@@ -28,33 +29,45 @@ workflow {
         .map { row ->
             def index = row_index.getAndIncrement()
 
-            def input_dataset = file(row.input, checkIfExists: true)
+            // A remote OME-Zarr (https://, s3://, gs://) is not converted: it is resampled, or segmented
+            // and measured, in place.
+            def remote_input = Utils.remoteInput(row.input)
+            def input_dataset = remote_input ?: file(row.input, checkIfExists: true)
+            def input_name = remote_input ? Utils.remoteName(remote_input) : input_dataset.simpleName
 
-            def dataset_id = Utils.normalizeOptionalText(row.dataset_id)
-                ?: "${input_dataset.simpleName}_${index + 1}"
+            def dataset_id = (Utils.normalizeOptionalText(row.dataset_id) ?: "${input_name}_${index + 1}").toString()
 
-            def zarr_output = Utils.resolveOutput(row, 'output', "${dataset_id}.ome.zarr", dataset_id)
+            def zarr_output = remote_input ?: Utils.resolveOutput(row, 'output', "${dataset_id}.ome.zarr", dataset_id)
 
             def pixel_size = Utils.normalizeOptionalText(row.pixel_size)
                 ?: Utils.normalizeOptionalText(params.pixel_size)
 
             def resampled_output = Utils.resolveOutput(row, 'resampled_output', "${dataset_id}_resampled.ome.zarr", dataset_id)
 
-            tuple(row + [id: dataset_id, zarr_output: zarr_output, pixel_size: pixel_size, resampled_output: resampled_output], input_dataset)
+            tuple(row + [id: dataset_id, zarr_output: zarr_output, pixel_size: pixel_size, resampled_output: resampled_output,
+                         remote_input: remote_input != null], input_dataset)
+        }
+        .branch { meta, _input ->
+            remote: meta.remote_input
+            local: true
         }
 
-    ZARRSMITH_CONVERSION(zarrsmith_inputs_ch)
+    ZARRSMITH_CONVERSION(zarrsmith_inputs_ch.local)
 
     // A row is resampled when it (or --pixel_size) gives a pixel size; otherwise
     // the converted image is segmented and measured as it is.
     converted_ch = ZARRSMITH_CONVERSION.out.zarr
+        .mix(zarrsmith_inputs_ch.remote)
         .branch { meta, _zarr ->
             resample: meta.pixel_size
             as_is:    true
         }
 
     ZARRSMITH_RESAMPLE(
-        converted_ch.resample.map { meta, zarr -> tuple(meta + [zarr_output: meta.resampled_output], zarr) }
+        converted_ch.resample.map { meta, zarr ->
+            def (local_image, image_uri) = Utils.splitImageInput(zarr, noImageSentinel)
+            tuple(meta + [zarr_output: meta.resampled_output, input_uri: image_uri], local_image)
+        }
     )
 
     ch_images = ZARRSMITH_RESAMPLE.out.zarr.mix(converted_ch.as_is)
@@ -128,9 +141,11 @@ workflow {
     }
 
     feature_inputs_ch = ch_images
-        .map { meta, zarr -> tuple(meta.id, meta, zarr) }
-        .join(TILED_CELLPOSE_SAM_ZARR.out.labels.map { meta, labels -> tuple(meta.id, labels) })
+        .map { meta, zarr -> tuple(meta.id.toString(), meta, zarr) }
+        .join(TILED_CELLPOSE_SAM_ZARR.out.labels.map { meta, labels -> tuple(meta.id.toString(), labels) })
         .map { _id, meta, intensity, labels ->
+            // a remote image (not resampled) is passed by address (intensity_uri), never staged
+            def (local_intensity, intensity_uri) = Utils.splitImageInput(intensity, noImageSentinel)
             def intensity_resolution_level = Utils.normalizeOptionalText(meta.intensity_resolution_level)
             def labels_resolution_level    = Utils.normalizeOptionalText(meta.labels_resolution_level)
 
@@ -148,8 +163,9 @@ workflow {
                 features_extra_intensity_properties       : Utils.normalizeOptionalText(meta.extra_intensity_properties),
                 features_intensity_percentiles            : Utils.normalizeOptionalText(meta.intensity_percentiles),
                 features_background_radius                : Utils.normalizeOptionalText(meta.background_radius),
+                intensity_uri                             : intensity_uri,
             ]
-            tuple(features_meta, intensity, labels)
+            tuple(features_meta, local_intensity, labels)
         }
 
     ORGANOIDCYTE_FEATURE_EXTRACTION(feature_inputs_ch)

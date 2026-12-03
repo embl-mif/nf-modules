@@ -171,7 +171,11 @@ Writes a copy of the image with one more channel, `<contrast_channel><contrast_s
 ### 6. Tiled Cellpose-SAM (`TILED_CELLPOSE_SAM_ZARR`)
 
 The enhanced image is cut into tiles (one tile if it fits the budget), each tile is segmented
-on a GPU, and the tiles are merged into one label image.
+on a GPU, and the tiles are merged into one label image: ZarrSmith allocates it, writes level 0 in
+one or more jobs (`--fuse_shares`), then builds its pyramid. A time-lapse is segmented, matched and
+fused in batches of `--timepoints_per_job` timepoints, its nuclei merged across tiles within each
+timepoint. The label image is written to `labels_output`, or `<outdir>/masks/<sample>_merged_labels.ome.zarr`
+(an absolute path every job writes to).
 
 | Column | Default | Description |
 | --- | --- | --- |
@@ -281,6 +285,8 @@ Set on the command line (`--<name>`) or in `nextflow.config`; they apply to the 
 | `--cellpose_model_path` | Cellpose-SAM built-in | Cellpose model; the template uses `/g/mif-hd/shared/cellpose_models/cpsam`. |
 | `--label_offset_step` | `100000` | Label offset between tiles in the tiled merge; larger than the nuclei of one tile. |
 | `--multicut_beta` | `0.5` | Edge-cut trade-off of the label solver that merges nuclei split between tiles. |
+| `--timepoints_per_job` | `5` | Time-lapses: timepoints segmented by one Cellpose job (per tile) and fused by one ZarrSmith job. Images with one timepoint are one job per tile, as before. |
+| `--fuse_shares` | `1` | Jobs that fuse the label tiles of one image (or batch of timepoints), each writing a share of level 0. |
 | `--merged_populations_summary` | `<outdir>/populations_summary_all_samples.csv` | Population summaries of all samples. |
 | `--merged_medial_sheet` | `<outdir>/medial_sheet_all_samples.csv` | Medial-sheet measurements of all samples. |
 | `--max_memory`, `--max_cpus`, `--max_time` | `512.GB`, `48`, `14.d` | Caps on the resources of one task. |

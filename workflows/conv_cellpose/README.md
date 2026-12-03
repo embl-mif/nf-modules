@@ -6,7 +6,7 @@ Converts microscopy datasets to OME-Zarr and segments each with Cellpose-SAM.
 
 One dataset per row. Required column:
 
-- `input`: path to the input microscopy dataset.
+- `input`: path to the input microscopy dataset, or the address of a remote OME-Zarr (`https://`, `s3://`, `gs://`): it is not converted, Cellpose reads it in place (needs ZarrSmith after 0.7.0), and the conversion columns are ignored.
 
 ### Output columns
 
@@ -74,6 +74,7 @@ sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,,,2,25,0,False,
 | `--resolution_level` | `0` | Pyramid level when a row has none. |
 | `--cellpose_halo` | `20` | Segmentation-context halo when a row has none. |
 | `--cellpose_model_path` | none | Custom pretrained Cellpose model. Defaults to Cellpose-SAM. |
+| `--storage_options` | none | JSON fsspec options for remote inputs, e.g. `'{"endpoint_url": "https://s3.example.org"}'` or `'{"profile": "lab"}'`. Never credentials (ZarrSmith refuses them): public buckets are read anonymously, private ones with an AWS profile or the job environment. |
 
 ## Running the workflow
 
