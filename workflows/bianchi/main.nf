@@ -30,9 +30,15 @@ workflow {
         def value = setting(row, key)
         value == null ? null : (value.toLowerCase() in ['true', '1', 'yes', 'y'])
     }
-    // An output column: an absolute path, or blank for <outdir>/<subdir>/<fileName>.
+    // An output column: an absolute path, or blank for <outdir>/<subdir>/<fileName>. It must end
+    // like fileName (.zarr or .csv): a folder given by mistake would be overwritten by the store.
     def outputPath = { Map row, String column, String subdir, String fileName ->
-        Utils.resolveOutput(row, column, "${outdir}/${subdir}/${fileName}".toString(), row.id)
+        def path      = Utils.resolveOutput(row, column, "${outdir}/${subdir}/${fileName}".toString(), row.id)
+        def extension = fileName.endsWith('.csv') ? '.csv' : '.zarr'
+        if (!path.toLowerCase().endsWith(extension)) {
+            error "${row.id}: ${column} must end with ${extension}, got '${path}'"
+        }
+        path
     }
 
     // ---------------------------------------------------------------------------------------

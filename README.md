@@ -132,7 +132,7 @@ mkdir -p logs
 sbatch template_run.sh
 ```
 
-The job runs the Nextflow controller on the `htc-el10` partition. Nextflow then
+The job runs the Nextflow controller on the `htc-el8` partition. Nextflow then
 submits every task as its own SLURM job, so the controller itself needs little
 memory. Logs go to `logs/<job-name>_<job-id>_<user>.out` / `.err`.
 
