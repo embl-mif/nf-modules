@@ -1,0 +1,79 @@
+%%{init: {"flowchart": {"nodeSpacing": 30, "rankSpacing": 46, "padding": 14, "wrappingWidth": 300}, "themeVariables": {"fontSize": "17px", "edgeLabelBackground": "#ffffff"}}}%%
+flowchart TB
+  subgraph sub ["TILED_CELLPOSE_SAM_ZARR subworkflow, per image"]
+    direction TB
+    subgraph take [" "]
+        direction LR
+        img@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "take: OME-Zarr image<br/><small>local or remote, read in place</small>", pos: "b", w: 96, h: 96, constraint: "on" }
+        params@{ shape: rect, label: "take: parameters<br/><small>max_tile_voxels → plan<br/>timepoints_per_job → batches<br/>label_offset_step → match, write<br/>multicut_beta → solve<br/>fuse_shares → write</small>" }
+        tc@{ shape: rect, label: "TILE_CONSTRUCTOR<br/><small>zarrsmith plan-tiles<br/>tiles sized to GPU memory<br/>overlap, halo, neighbours<br/>number of timeframes</small>" }
+        plan@{ shape: rect, label: "tile plan CSV<br/><small>one row per tile</small>" }
+        img --> tc --> plan
+        params ~~~ img
+    end
+
+    subgraph run [" "]
+        direction LR
+        cp@{ shape: procs, label: "CELLPOSE_SAM_ZARR_MIF<br/><small>GPU · one job per tile × timeframe batch<br/>reads and writes each timeframe<br/>with ZarrSmith</small>" }
+        tiles@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMTYgMTEyIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMy41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAsMCkgc2NhbGUoMC41NSkiPgogICAgICA8cG9seWdvbiBwb2ludHM9IjUwLDggOTAsMzAgNTAsNTIgMTAsMzAiIGZpbGw9IiNmZmZmZmYiLz4KICAgICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgICA8cG9seWdvbiBwb2ludHM9IjUwLDUyIDkwLDMwIDkwLDcyIDUwLDk0IiBmaWxsPSIjZDlkOWQ5Ii8+CiAgICA8L2c+CiAgICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg2MCwwKSBzY2FsZSgwLjU1KSI+CiAgICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgICA8cG9seWdvbiBwb2ludHM9IjEwLDMwIDUwLDUyIDUwLDk0IDEwLDcyIiBmaWxsPSIjZWNlY2VjIi8+CiAgICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsNTIgOTAsMzAgOTAsNzIgNTAsOTQiIGZpbGw9IiNkOWQ5ZDkiLz4KICAgIDwvZz4KICAgIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAsNTYpIHNjYWxlKDAuNTUpIj4KICAgICAgPHBvbHlnb24gcG9pbnRzPSI1MCw4IDkwLDMwIDUwLDUyIDEwLDMwIiBmaWxsPSIjZmZmZmZmIi8+CiAgICAgIDxwb2x5Z29uIHBvaW50cz0iMTAsMzAgNTAsNTIgNTAsOTQgMTAsNzIiIGZpbGw9IiNlY2VjZWMiLz4KICAgICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogICAgPC9nPgogICAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNjAsNTYpIHNjYWxlKDAuNTUpIj4KICAgICAgPHBvbHlnb24gcG9pbnRzPSI1MCw4IDkwLDMwIDUwLDUyIDEwLDMwIiBmaWxsPSIjZmZmZmZmIi8+CiAgICAgIDxwb2x5Z29uIHBvaW50cz0iMTAsMzAgNTAsNTIgNTAsOTQgMTAsNzIiIGZpbGw9IiNlY2VjZWMiLz4KICAgICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogICAgPC9nPgogIDwvZz4KPC9zdmc+Cg==", label: "tile label images<br/><small>one OME-Zarr per tile ×<br/>timeframe batch</small>", pos: "b", w: 84, h: 81, constraint: "on" }
+        lm@{ shape: procs, label: "LOCAL_LABEL_MATCHER<br/><small>one job per tile × timeframe batch<br/>ids + tile_index × label_offset_step<br/>overlap with right, bottom, behind tile</small>" }
+        ls@{ shape: procs, label: "LABEL_SOLVER<br/><small>one job per timeframe<br/>multicut → id mapping</small>" }
+        al@{ shape: rect, label: "ZARRSMITH_FUSE_LABELS_ALLOCATE<br/><small>zarrsmith fuse-labels --allocate_only<br/>needs tile positions only</small>" }
+        wr@{ shape: procs, label: "ZARRSMITH_FUSE_LABELS_WRITE<br/><small>zarrsmith fuse-labels --write_regions<br/>one job per timeframe batch × share</small>" }
+        limg@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "label image<br/><small>one OME-Zarr, labels_output</small>", pos: "b", w: 96, h: 96, constraint: "on" }
+        cp --> tiles
+        tiles -->|"waits for every tile<br/>of the timeframe batch"| lm
+        lm -->|"waits for every graph<br/>of the timeframe"| ls
+        tiles -->|"waits for every tile<br/>of the image"| al
+        ls -->|"id mappings of<br/>the timeframe batch"| wr
+        tiles -->|"labels"| wr
+        al -->|"creates it empty,<br/>every level"| limg
+        wr -->|"each job writes its timeframes<br/>into the same image"| limg
+    end
+
+    subgraph emit [" "]
+        direction LR
+        py@{ shape: rect, label: "ZARRSMITH_FUSE_LABELS_PYRAMID<br/><small>waits for every write job<br/>zarrsmith pyramid<br/>coarser levels, in place</small>" }
+        out@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "emit: labels<br/><small>the label image, every level</small>", pos: "b", w: 96, h: 96, constraint: "on" }
+        ver@{ shape: rect, label: "emit: versions<br/><small>versions.yml of the ZarrSmith steps</small>" }
+        py --> out
+        out ~~~ ver
+    end
+
+
+    plan -->|"tiles × timeframe batches"| cp
+    limg -->|"level 0 written"| py
+  end
+    subgraph legend ["Legend"]
+        direction LR
+        k1@{ shape: rect, label: "step, one job per image" }
+        k2@{ shape: procs, label: "step, many parallel jobs" }
+        k3@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "OME-Zarr<br/><small>small: one tile · large: whole image</small>", pos: "b", w: 56, h: 56, constraint: "on" }
+        k4@{ shape: rect, label: "table or values (white)" }
+        k5@{ shape: rect, label: "phase: prepare" }
+        k6@{ shape: rect, label: "segment" }
+        k7@{ shape: rect, label: "stitch" }
+        k8@{ shape: rect, label: "fuse" }
+        k1 ~~~ k2 ~~~ k3 ~~~ k4 ~~~ k5 ~~~ k6 ~~~ k7 ~~~ k8
+    end
+    sub ~~~ legend
+
+    classDef data fill:#ffffff,stroke:#6b6b6b,color:#222222
+    classDef key fill:#eeeeee,stroke:#9a9a9a,color:#333333
+    classDef cube fill:transparent,stroke:transparent,color:#222222
+    classDef prepare fill:#dceaf6,stroke:#0072b2,color:#0b2740
+    classDef segment fill:#fbe7c6,stroke:#e69f00,color:#3d2a00
+    classDef stitch fill:#f3dce9,stroke:#cc79a7,color:#3a1830
+    classDef fuse fill:#d3efe4,stroke:#009e73,color:#06301f
+    class params,plan,ver,k4 data
+    class img,tiles,limg,out,k3 cube
+    class k1,k2 key
+    class tc,k5 prepare
+    class cp,k6 segment
+    class lm,ls,k7 stitch
+    class al,wr,py,k8 fuse
+    style sub fill:transparent,stroke:#7a7a7a,stroke-width:2px
+    style take fill:transparent,stroke:transparent
+    style run fill:transparent,stroke:transparent
+    style emit fill:transparent,stroke:transparent
+    style legend fill:transparent,stroke:transparent

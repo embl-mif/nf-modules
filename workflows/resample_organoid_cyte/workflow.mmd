@@ -1,0 +1,61 @@
+%%{init: {"flowchart": {"nodeSpacing": 34, "rankSpacing": 44, "padding": 14, "wrappingWidth": 320}, "themeVariables": {"fontSize": "17px", "edgeLabelBackground": "#ffffff"}}}%%
+flowchart TB
+    subgraph wf ["resample_organoid_cyte workflow, per dataset"]
+        direction TB
+        csv@{ shape: rect, label: "input CSV<br/><small>one row per dataset</small>" }
+        remote@{ shape: diam, label: "remote<br/>OME-Zarr?" }
+        conv@{ shape: rect, label: "ZARRSMITH_CONVERSION<br/><small>zarrsmith convert</small>" }
+        img@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "OME-Zarr image<br/><small>local, or https:// s3:// gs:// read in place</small>", pos: "b", w: 96, h: 96, constraint: "on" }
+        csv --> remote
+        remote -->|"no"| conv --> img
+        remote -->|"yes, read in place"| img
+        px@{ shape: diam, label: "pixel_size<br/>given?" }
+        res@{ shape: rect, label: "ZARRSMITH_RESAMPLE<br/><small>zarrsmith resample · new pixel size<br/>local copy, also of a remote image</small>" }
+        rimg@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "resampled OME-Zarr image<br/><small>resampled_output</small>", pos: "b", w: 96, h: 96, constraint: "on" }
+        img --> px
+        px -->|"yes"| res --> rimg --> sub
+        px -->|"no"| sub
+        sub@{ shape: subproc, label: "TILED_CELLPOSE_SAM_ZARR<br/><small>tiles sized to GPU memory<br/>Cellpose-SAM per tile × timeframe batch<br/>labels stitched across tiles<br/>fused into one label image with ZarrSmith<br/>details in the subworkflow README</small>" }
+        labels@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "label image<br/><small>labels_output, every level</small>", pos: "b", w: 96, h: 96, constraint: "on" }
+        feat@{ shape: rect, label: "ORGANOIDCYTE_FEATURE_EXTRACTION<br/><small>reads with ZarrSmith<br/>per label and timeframe: intensities,<br/>percentiles, local background</small>" }
+        table@{ shape: rect, label: "features CSV<br/><small>outdir/measurements</small>" }
+        sub --> labels --> feat --> table
+        rimg -.->|"intensities"| feat
+        img -.->|"intensities, not resampled"| feat
+    end
+    subgraph legend ["Legend"]
+        direction TB
+        subgraph leg1 [" "]
+            direction LR
+        k1@{ shape: rect, label: "step, one job per dataset" }
+        k2@{ shape: subproc, label: "subworkflow, see its README" }
+        k3@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "OME-Zarr image<br/><small></small>", pos: "b", w: 56, h: 56, constraint: "on" }
+        k4@{ shape: rect, label: "table (white)" }
+        k1 ~~~ k2 ~~~ k3 ~~~ k4
+        end
+        subgraph leg2 [" "]
+            direction LR
+        k5@{ shape: rect, label: "phase: prepare" }
+        k6@{ shape: rect, label: "segment, stitch, fuse" }
+        k7@{ shape: rect, label: "measure" }
+        k5 ~~~ k6 ~~~ k7
+        end
+        leg1 ~~~ leg2
+    end
+    wf ~~~ legend
+    classDef data fill:#ffffff,stroke:#6b6b6b,color:#222222
+    classDef key fill:#eeeeee,stroke:#9a9a9a,color:#333333
+    classDef cube fill:transparent,stroke:transparent,color:#222222
+    classDef prepare fill:#dceaf6,stroke:#0072b2,color:#0b2740
+    classDef subwf fill:#d3efe4,stroke:#009e73,color:#06301f,stroke-width:2px
+    classDef measure fill:#e9e6f6,stroke:#5d4fa8,color:#1f1a40
+    class csv,remote,px,table,k4 data
+    class img,labels,k3,rimg cube
+    class k1 key
+    class conv,k5,res prepare
+    class sub,k2,k6 subwf
+    class feat,k7 measure
+    style wf fill:transparent,stroke:#7a7a7a,stroke-width:2px
+    style legend fill:transparent,stroke:transparent
+    style leg1 fill:transparent,stroke:transparent
+    style leg2 fill:transparent,stroke:transparent
