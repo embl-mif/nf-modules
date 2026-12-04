@@ -2,7 +2,7 @@ process ZARRSMITH_OTSU_LABEL {
     tag "${meta.id}"
     label 'process_high'
     // `zarrsmith threshold` (ZarrSmith): the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
-    // commit 09d8f4e, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
+    // commit 23c15c8, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
     conda "${moduleDir}/environment.yml"
 
     input:
@@ -33,6 +33,8 @@ process ZARRSMITH_OTSU_LABEL {
     def thresholdArg = thresholdValues ? "--threshold ${thresholdValues.join(' ')}" : ""
 
     """
+    # where this ran, added to the provenance step ZarrSmith writes into the image
+    ${Utils.provenanceExport(task, workflow, nextflow, moduleDir)}
     out=${shellQuote(output_labels)}
     if [ -d "\$out" ] && { grep -q '"ome"' "\$out/zarr.json" 2>/dev/null || grep -q '"multiscales"' "\$out/.zattrs" 2>/dev/null; }; then
         echo "Output already exists, skipping Otsu label: ${output_labels}"

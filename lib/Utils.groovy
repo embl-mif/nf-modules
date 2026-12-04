@@ -222,6 +222,60 @@ class Utils {
         return normalized != null ? "${flag} ${normalized}" : ""
     }
 
+    // ---- provenance --------------------------------------------------------------------------
+    // ZarrSmith records every step that writes or changes an OME-Zarr image in the image itself
+    // (provenance:steps, the Zarr provenance convention). The modules that run it add where the work
+    // ran to that same step, through ZARRSMITH_PROVENANCE_EXTRA: the process and task, the container or
+    // conda environment, and this repository at its commit. Use in a module's script:
+    //     ${Utils.provenanceExport(task, workflow, nextflow, moduleDir)}
+
+    private static Map gitCache = [:]
+
+    // [repository, commit, dirty] of the git checkout holding dir, read once per run on the head node.
+    static synchronized Map gitInfo(def dir) {
+        def key = dir.toString()
+        if (!gitCache.containsKey(key)) {
+            def run = { List<String> cmd ->
+                try {
+                    def proc = (['git', '-C', key] + cmd).execute()
+                    def out = proc.text.trim()
+                    proc.waitFor() == 0 ? out : null
+                } catch (Exception ignored) {
+                    null
+                }
+            }
+            def status = run(['status', '--porcelain'])
+            gitCache[key] = [
+                repository: run(['remote', 'get-url', 'origin']),
+                commit    : run(['rev-parse', 'HEAD']),
+                dirty     : status == null ? null : !status.isEmpty(),
+            ]
+        }
+        return gitCache[key]
+    }
+
+    static String provenanceExport(def task, def workflow, def nextflow, def moduleDir) {
+        def git = gitInfo(moduleDir)
+        def env = task.container ? null : "modules/local/${new File(moduleDir.toString()).name}/environment.yml"
+        def extra = [
+            'nextflow:process'  : task.process,
+            'nextflow:task'     : task.name,
+            'nextflow:attempt'  : task.attempt,
+            'nextflow:container': task.container ?: null,
+            'nextflow:conda'    : env,
+            'nextflow:workflow' : [
+                name            : workflow.projectDir?.name,
+                repository      : git.repository,
+                commit          : git.commit,
+                dirty           : git.dirty,
+                run_name        : workflow.runName,
+                session_id      : workflow.sessionId?.toString(),
+                nextflow_version: nextflow.version?.toString(),
+            ],
+        ].findAll { k, v -> v != null }
+        return "export ZARRSMITH_PROVENANCE_EXTRA=${shellQuote(groovy.json.JsonOutput.toJson(extra))}"
+    }
+
     // One shell word, single-quoted: safe for paths, URLs and JSON.
     static String shellQuote(def value) {
         return "'" + value.toString().replace("'", "'\"'\"'") + "'"

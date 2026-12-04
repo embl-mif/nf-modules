@@ -3,7 +3,7 @@ process TILE_CONSTRUCTOR {
     label 'process_low'
 
     // `zarrsmith plan-tiles` (ZarrSmith): the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
-    // commit 09d8f4e, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
+    // commit 23c15c8, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
     conda "${moduleDir}/environment.yml"
 
     input:

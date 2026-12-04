@@ -63,7 +63,7 @@ process CELLPOSE_SAM_ZARR_MIF {
     maxRetries 2
     
     // Cellpose-SAM 4.1.1, PyTorch 2.8 (CUDA 12.8) and ZarrSmith: the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
-    // commit 09d8f4e, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
+    // commit 23c15c8, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
     conda "${moduleDir}/environment.yml"
 
     input:
@@ -117,6 +117,8 @@ process CELLPOSE_SAM_ZARR_MIF {
     def args = task.ext.args ?: ''
 
     """
+    # where this ran, added to the provenance step ZarrSmith writes into the image
+    ${Utils.provenanceExport(task, workflow, nextflow, moduleDir)}
     cellpose_sam_zarr.py \
         --input_zarr "${image}" \
         --output_zarr ${output_zarr} \

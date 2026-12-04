@@ -219,6 +219,25 @@ They share these conventions, which a new pipeline of this kind should follow:
 - **Pyramid method:** `mean` for intensities and probabilities, `nearest` (or empty, to
   use the method recorded at allocation) for labels.
 
+### Provenance
+
+Every module that writes or changes an OME-Zarr image with ZarrSmith records it in the image itself,
+as `provenance:steps` in its attributes, following the
+[Zarr provenance convention](https://github.com/BioImageTools/zarr-convention-provenance). ZarrSmith
+writes the step: what was done, with which parameters and inputs, by which ZarrSmith version and
+command, and when. The module adds where it ran to that same step, through
+`ZARRSMITH_PROVENANCE_EXTRA` (`Utils.provenanceExport` in [lib/Utils.groovy](lib/Utils.groovy)):
+
+| Key | Content |
+| --- | --- |
+| `nextflow:process`, `nextflow:task`, `nextflow:attempt` | the Nextflow process and task, and the attempt |
+| `nextflow:container` or `nextflow:conda` | the image the task ran in, or the module's conda environment file |
+| `nextflow:workflow` | the workflow, this repository's `origin` URL and commit (and whether it had uncommitted changes), the run name, session id and Nextflow version |
+
+A derived image carries the steps of the image it was made from, so a label image or a resampled copy
+shows its whole history. Modules that do not write images with ZarrSmith (the label matcher and solver, ilastik,
+Ultrack) record nothing yet.
+
 ## Workflows without a README
 
 These workflows are still in development. They take their parameters on the
