@@ -33,7 +33,7 @@ flowchart TB
 
     subgraph emit [" "]
         direction LR
-        py@{ shape: rect, label: "ZARRSMITH_FUSE_LABELS_PYRAMID<br/><small>waits for every write job<br/>zarrsmith pyramid<br/>coarser levels, in place</small>" }
+        py@{ shape: rect, label: "ZARRSMITH_PYRAMID<br/><small>waits for every write job<br/>zarrsmith pyramid<br/>coarser levels, in place</small>" }
         out@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "emit: labels<br/><small>the label image, every level</small>", pos: "b", w: 96, h: 96, constraint: "on" }
         ver@{ shape: rect, label: "emit: versions<br/><small>versions.yml of the ZarrSmith steps</small>" }
         py --> out

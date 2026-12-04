@@ -21,7 +21,7 @@ process ZARRSMITH_FUSE_LABELS {
     script:
     // meta.fuse_step: null fuses in one job; for parallel jobs, 'allocate' (the output, empty, once),
     // then 'write' (level 0 of meta.timepoints, share meta.write_regions of the regions, in many jobs),
-    // then ZARRSMITH_FUSE_LABELS_PYRAMID. Every step gets the same tiles and options.
+    // then ZARRSMITH_PYRAMID. Every step gets the same tiles and options.
     def step = meta.fuse_step
     if (!(step in [null, 'allocate', 'write'])) {
         error "ZARRSMITH_FUSE_LABELS (${meta.id}): unknown meta.fuse_step '${step}'."
@@ -127,59 +127,6 @@ process ZARRSMITH_FUSE_LABELS {
 
     stub:
     output_zarr = meta.zarr_output ?: "${meta.id}_merged_labels.ome.zarr"
-    output_zarr_link = new File(output_zarr.toString()).name
-    """
-    mkdir -p "${output_zarr}"
-    ${Utils.shellLinkOutput(output_zarr)}
-    cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        zarrsmith: "stub"
-    END_VERSIONS
-    """
-}
-
-process ZARRSMITH_FUSE_LABELS_PYRAMID {
-    tag "${meta.id}"
-    label 'process_low'
-    // The same environment as ZARRSMITH_FUSE_LABELS: the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
-    // commit 09d8f4e, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
-    conda "${moduleDir}/environment.yml"
-
-    input:
-    // writes: anything, emitted once every 'write' job of this output is done
-    tuple val(meta), val(writes)
-
-    output:
-    tuple val(meta), path(output_zarr_link), emit: zarr
-    path "versions.yml"                    , emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
-
-    script:
-    // The output's own path (not a link to it): its job records sit next to it, <name>.write_regions/.
-    output_zarr = meta.zarr_output
-    if (!output_zarr || !new File(output_zarr.toString()).isAbsolute()) {
-        error "ZARRSMITH_FUSE_LABELS_PYRAMID (${meta.id}): meta.zarr_output must be the absolute path the write jobs wrote."
-    }
-    output_zarr_link = new File(output_zarr.toString()).name
-    def args = task.ext.args ?: ''
-    // Keep this script indented with spaces only (see ZARRSMITH_FUSE_LABELS).
-    """
-    # the levels after level 0, as allocated, with the recorded method (nearest for labels). It refuses,
-    # listing them, while a timepoint or share was not written.
-    zarrsmith pyramid -z ${Utils.shellQuote(output_zarr)} -nw ${task.cpus ?: 1} ${args}
-
-    ${Utils.shellLinkOutput(output_zarr)}
-
-    cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        zarrsmith: \$(python -c 'from importlib.metadata import version; print(version("zarrsmith"))' 2>/dev/null || echo "unknown")
-    END_VERSIONS
-    """
-
-    stub:
-    output_zarr = meta.zarr_output
     output_zarr_link = new File(output_zarr.toString()).name
     """
     mkdir -p "${output_zarr}"

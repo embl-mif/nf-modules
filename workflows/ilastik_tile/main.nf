@@ -115,6 +115,8 @@ workflow {
                 def tile_meta = base_meta + [
                     resolution_level : row.resolution_level as Integer,
                     write_block      : write_block,
+                    // the tiles of this image: its pyramid waits for these, not for other images
+                    n_tiles          : rows.size(),
                 ]
                 ['z', 'y', 'x'].each { ax ->
                     if (present(row["${ax}_min"])) {

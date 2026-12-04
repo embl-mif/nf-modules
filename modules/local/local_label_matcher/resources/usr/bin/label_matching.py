@@ -345,8 +345,7 @@ def relabel_segmentation(
     label_mapping: dict[int, int],
     background: int = 0,
 ) -> np.ndarray:
-    """Apply a global label mapping to one tile's segmentation (Module 6b:
-    WRITE_RELABELED_TILE).
+    """Apply a global label mapping to one tile's segmentation.
 
     `seg` must already be in global-node-id space (i.e. already passed
     through `_offset_labels` with this tile's own `tile_index`) -- the

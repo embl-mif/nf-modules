@@ -1,6 +1,6 @@
 # ZARRSMITH_FUSE_LABELS
 
-Merges the label tiles of one tiled segmentation (CELLPOSE_SAM_ZARR_MIF, one store per tile) into one OME-Zarr label image, with `zarrsmith fuse-labels --tiles_csv ... --label_offset_step ... --label_mapping ...` (no blending, label data). It replaces PREALLOCATE_ZARR, WRITE_RELABELED_TILE and POPULATE_PYRAMID in the tiled Cellpose subworkflow.
+Merges the label tiles of one tiled segmentation (CELLPOSE_SAM_ZARR_MIF, one store per tile) into one OME-Zarr label image, with `zarrsmith fuse-labels --tiles_csv ... --label_offset_step ... --label_mapping ...` (no blending, label data).
 
 - **Placement:** each tile sits at the NGFF translation of its own store, so no tile bounds are needed.
 - **Numbering:** labels are numbered as LOCAL_LABEL_MATCHER numbered the graph nodes (every non-zero id + `tile_index * label_offset_step`, from the tiles CSV; zarrsmith first checks that the staged stores and the CSV list the same tiles, and writes the offsets it used to `<output name>.label_offsets.csv` next to the output), then LABEL_SOLVER's global mapping (`--label_mapping`) merges the objects split between tiles.
@@ -9,7 +9,7 @@ Merges the label tiles of one tiled segmentation (CELLPOSE_SAM_ZARR_MIF, one sto
 - **Layout:** chunks, shards and the number of fusion workers follow `zarrsmith fuse`'s defaults (about 4 MB chunks, 256 MB shards, workers cut to what fits in memory, at most `task.cpus`).
 
 - **Time-lapses:** each tile store may hold a batch of timepoints along `t` (`t_min` in the tiles CSV), with one mapping per timepoint (`-lm T=JSON`), so objects are merged within each timepoint only.
-- **Parallel jobs** (`meta.fuse_step`): `allocate` creates the output with every level, empty (`--allocate_only`); then `write` jobs fuse level 0 of their timepoints (`-tp`, `meta.timepoints`) and share of the regions (`--write_regions K/N`, `meta.write_regions`), each with the mappings of its timepoints only; then `ZARRSMITH_FUSE_LABELS_PYRAMID` builds the other levels. zarrsmith records every finished job next to the output (`<name>.write_regions/`) and the pyramid refuses, listing them, while one is missing. Every step must get the same tiles and options, and an absolute `zarr_output` every job sees. Without `fuse_step`, one job fuses everything.
+- **Parallel jobs** (`meta.fuse_step`): `allocate` creates the output with every level, empty (`--allocate_only`); then `write` jobs fuse level 0 of their timepoints (`-tp`, `meta.timepoints`) and share of the regions (`--write_regions K/N`, `meta.write_regions`), each with the mappings of its timepoints only; then [ZARRSMITH_PYRAMID](../zarrsmith_pyramid/README.md), given `meta.zarr_output`, builds the other levels. ZarrSmith records every finished job next to the output (`<name>.write_regions/`) and the pyramid refuses, listing them, while one is missing. Every step must get the same tiles and options, and an absolute `zarr_output` every job sees. Without `fuse_step`, one job fuses everything.
 
 The output is written in full by a single job or by `allocate` (an existing store and its job records are replaced). zarrsmith also writes `<output>.transforms.json` (the position of every tile) next to the output.
 
@@ -48,5 +48,4 @@ Extra options of `zarrsmith fuse-labels` (e.g. `-cs`, `-ms`, `--shards`, `-cp`) 
 | --- | --- | --- |
 | `zarr` | tuple(val(meta), path) | Merged OME-Zarr label image (for `allocate` and `write`: the output being written) |
 
-`ZARRSMITH_FUSE_LABELS_PYRAMID` takes `tuple(val(meta), val(writes))`, emitted once every write job of the output is done, and runs `zarrsmith pyramid` on `meta.zarr_output`; its `zarr` output is the finished label image.
 | `versions` | path | `versions.yml` |

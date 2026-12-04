@@ -70,10 +70,12 @@ workflow ILASTIK_ZARR_PIPELINE {
     ILASTIK_ZARR(ch_ilastik_ready, ch_project)
     ch_versions = ch_versions.mix(ILASTIK_ZARR.out.versions)
 
+    // One pyramid per image, once every tile of that image is written (meta.n_tiles, 1 when the image
+    // is not tiled): an image does not wait for the tiles of the other images of the run.
     ch_ready_for_pyramid = ILASTIK_ZARR.out.zarr
-        .map { meta, zarr_output -> tuple(meta.id, meta, zarr_output) }
-        .groupTuple(by: 0)
-        .map { id, metas, zarrs -> tuple(metas[0], zarrs[0], "mean") }
+        .map { meta, zarr_output -> tuple(groupKey(meta.id.toString(), (meta.n_tiles ?: 1) as int), meta, zarr_output) }
+        .groupTuple()
+        .map { _key, metas, zarrs -> tuple(metas[0], zarrs[0], "mean") }
 
     // ilastik wrote level 0: the other levels averaged from it, as the raw image's
     ZARRSMITH_PYRAMID(ch_ready_for_pyramid)

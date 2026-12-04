@@ -19,13 +19,18 @@ process ZARRSMITH_PYRAMID {
 
     script:
     def methodArg = method ? "-me ${method}" : ''
+    // The output's own path when meta.zarr_output is absolute (every job wrote there), else the staged
+    // one. ZarrSmith keeps its records of parallel write jobs next to the output (<name>.write_regions/,
+    // from zarrsmith fuse-labels --write_regions): it checks them, and refuses while one is missing, only
+    // when given that path, not a link to it.
+    def target = (meta.zarr_output && new File(meta.zarr_output.toString()).isAbsolute()) ? meta.zarr_output : output_zarr
     def args = task.ext.args ?: ''
     // Keep this script indented with spaces only (see ZARRSMITH_ALLOCATE).
     """
     # every level after level 0 rebuilt from level 0, in place, with the levels the store was laid
     # out with (e.g. by ZARRSMITH_ALLOCATE from the source image)
     zarrsmith pyramid \\
-        -z "${output_zarr}" \\
+        -z ${Utils.shellQuote(target)} \\
         ${methodArg} \\
         -nw ${task.cpus ?: 1} \\
         ${args}

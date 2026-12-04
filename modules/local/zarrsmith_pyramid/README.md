@@ -7,8 +7,8 @@ Runs in `ghcr.io/embl-mif/zarrsmith:0.7.0` when a container engine is enabled (A
 ## Input
 | Name | Type | Description |
 | --- | --- | --- |
-| `meta` | val | Sample map (`id`) |
-| `output_zarr` | path | The OME-Zarr image to update |
+| `meta` | val | Sample map (`id`; `zarr_output`: the image's own path, used instead of the staged `output_zarr` when it is absolute) |
+| `output_zarr` | path | The OME-Zarr image to update, as staged by Nextflow |
 | `method` | val | `mean` (images, probabilities), `nearest` or `mode` (labels); empty: `mean` for images, `nearest` for labels |
 
 ## Output
@@ -16,3 +16,10 @@ Runs in `ghcr.io/embl-mif/zarrsmith:0.7.0` when a container engine is enabled (A
 | --- | --- | --- |
 | `zarr` | `tuple(meta, zarr)` | The same OME-Zarr, with its pyramid |
 | `versions` | path | `versions.yml` |
+
+When parallel jobs wrote level 0 with `zarrsmith fuse-labels --write_regions`, ZarrSmith keeps a record of
+each job next to the image (`<name>.write_regions/`) and `zarrsmith pyramid` refuses, listing the missing
+timepoints or shares, until every job is recorded. It finds the records only next to the image's own path,
+so give that path as an absolute `meta.zarr_output`. Used by the ilastik, Ultrack and tiled Cellpose
+subworkflows, after their parallel writes (see "Writing one OME-Zarr from parallel jobs" in the
+repository README).

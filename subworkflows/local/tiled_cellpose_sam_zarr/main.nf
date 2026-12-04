@@ -4,7 +4,7 @@ include { LOCAL_LABEL_MATCHER   } from '../../../modules/local/local_label_match
 include { LABEL_SOLVER          } from '../../../modules/local/label_solver/main'
 include { ZARRSMITH_FUSE_LABELS as ZARRSMITH_FUSE_LABELS_ALLOCATE } from '../../../modules/local/zarrsmith_fuse_labels/main'
 include { ZARRSMITH_FUSE_LABELS as ZARRSMITH_FUSE_LABELS_WRITE    } from '../../../modules/local/zarrsmith_fuse_labels/main'
-include { ZARRSMITH_FUSE_LABELS_PYRAMID                           } from '../../../modules/local/zarrsmith_fuse_labels/main'
+include { ZARRSMITH_PYRAMID                                       } from '../../../modules/local/zarrsmith_pyramid/main'
 
 /*
  * Segments images tile by tile with Cellpose-SAM and merges the tiles into one label OME-Zarr per image.
@@ -255,19 +255,20 @@ workflow TILED_CELLPOSE_SAM_ZARR {
     ZARRSMITH_FUSE_LABELS_WRITE(ch_write)
     ch_versions = ch_versions.mix(ZARRSMITH_FUSE_LABELS_WRITE.out.versions)
 
-    // The pyramid, once every batch and share of the image is written (zarrsmith also checks the
-    // job records and refuses while one is missing).
+    // The pyramid, once every batch and share of the image is written: ZARRSMITH_PYRAMID on the label
+    // image itself (meta.zarr_output, absolute), so ZarrSmith also checks the write jobs' records and
+    // refuses while one is missing. An empty method: the one recorded at allocation (nearest for labels).
     ch_pyramid = ZARRSMITH_FUSE_LABELS_WRITE.out.zarr
-        .map { meta, _zarr -> tuple(groupKey(meta.id.toString(), (meta.n_batches as int) * (meta.fuse_shares as int)), meta) }
+        .map { meta, zarr -> tuple(groupKey(meta.id.toString(), (meta.n_batches as int) * (meta.fuse_shares as int)), meta, zarr) }
         .groupTuple()
-        .map { _key, metas ->
-            tuple(metas[0].findAll { k, v -> !(k in ['fuse_step', 'timepoints', 'write_regions']) }, metas.size())
+        .map { _key, metas, zarrs ->
+            tuple(metas[0].findAll { k, v -> !(k in ['fuse_step', 'timepoints', 'write_regions']) }, zarrs[0], '')
         }
 
-    ZARRSMITH_FUSE_LABELS_PYRAMID(ch_pyramid)
-    ch_versions = ch_versions.mix(ZARRSMITH_FUSE_LABELS_PYRAMID.out.versions)
+    ZARRSMITH_PYRAMID(ch_pyramid)
+    ch_versions = ch_versions.mix(ZARRSMITH_PYRAMID.out.versions)
 
     emit:
-    labels   = ZARRSMITH_FUSE_LABELS_PYRAMID.out.zarr
+    labels   = ZARRSMITH_PYRAMID.out.zarr
     versions = ch_versions
 }

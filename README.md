@@ -190,6 +190,35 @@ the templates), or the path to your own fine-tuned model.
 
 `organoid_cyte` and `resample_organoid_cyte` keep per-tile segmentations in nextflow `workdir` so tiles that already finished are skipped on a re-run.
 
+### Writing one OME-Zarr from parallel jobs
+
+Three subworkflows write one OME-Zarr image from many jobs, in the same three steps:
+**allocate** the empty image once, **write** level 0 from parallel jobs, then build the
+**pyramid** once every job of that image is done.
+
+| Subworkflow | Allocate | Parallel writes | Pyramid |
+| --- | --- | --- | --- |
+| [tiled_cellpose_sam_zarr](subworkflows/local/tiled_cellpose_sam_zarr/README.md) | `ZARRSMITH_FUSE_LABELS_ALLOCATE` (`zarrsmith fuse-labels --allocate_only`: the grid of the tiles) | `ZARRSMITH_FUSE_LABELS_WRITE`, per timeframe batch × share | `ZARRSMITH_PYRAMID` |
+| `ilastik_zarr_pipeline` | `ZARRSMITH_ALLOCATE` (`zarrsmith allocate`: the grid of the raw image) | `ILASTIK_ZARR`, per tile | `ZARRSMITH_PYRAMID` |
+| `ultrack_zarr_pipeline` | `ZARRSMITH_ALLOCATE` | `RUN_ULTRACK` | `ZARRSMITH_PYRAMID` |
+
+They share these conventions, which a new pipeline of this kind should follow:
+
+- **One output path for every job:** `meta.zarr_output` is the absolute path of the image,
+  on a filesystem every job sees. Writers write there directly, and `ZARRSMITH_PYRAMID`
+  uses it rather than a staged link, so ZarrSmith finds its records of the write jobs
+  next to the image (`<name>.write_regions/`) and refuses to build the pyramid while one is
+  missing.
+- **Writes never share a file:** each job writes whole write blocks (shards, or chunks on
+  zarr v2). For tiles, allocate with `meta.write_block` set to the tile stride (tile size
+  minus overlap), so every tile's core is whole blocks (`ZARRSMITH_ALLOCATE`); the fusion
+  writes whole regions of its own.
+- **Each image waits for its own jobs only:** group the write outputs per image with
+  `groupKey(meta.id, <number of jobs of that image>)` before the pyramid, not with a plain
+  `groupTuple`, which waits for every job of the run.
+- **Pyramid method:** `mean` for intensities and probabilities, `nearest` (or empty, to
+  use the method recorded at allocation) for labels.
+
 ## Workflows without a README
 
 These workflows are still in development. They take their parameters on the
