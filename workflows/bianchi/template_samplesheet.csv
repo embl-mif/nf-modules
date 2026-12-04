@@ -1,0 +1,3 @@
+dataset_id,input,scene_index,output,nuclei_channels,nuclei_do_3D,nuclei_diameter,nuclei_flow_threshold,nuclei_cellprob_threshold,nuclei_stitch_threshold,nuclei_labels_output,nuclei_features_output,cells_channels,cells_do_3D,cells_diameter,cells_flow_threshold,cells_cellprob_threshold,cells_stitch_threshold,cells_labels_output,cells_features_output,features_channels
+KV_8ss_28C_e1_block2,/g/trivedi/Laura_Bianchi/data/analysis/for_Nicola/261117_KV_8ss_28C_e1_40x_z-02__AcquisitionBlock2.czi,,,0,false,,0.4,-0.5,0.7,,,1,false,,0.4,-0.5,0.7,,,
+KV_8ss_28C_e2_spim,/g/trivedi/Laura_Bianchi/data/analysis/for_Nicola/SPIM_example/20261117-161402_Task_41_28C-c3-8ss-e2-D_C_KV_zoom_2.zarr,,,0,false,,0.4,-0.5,0.7,,,1,false,,0.4,-0.5,0.7,,,
