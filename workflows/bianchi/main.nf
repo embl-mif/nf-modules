@@ -4,9 +4,11 @@ nextflow.enable.dsl = 2
 
 // Two Cellpose-SAM segmentations of every dataset, one per stain (nuclei from DAPI, cells from
 // phalloidin), and the features of both label images measured against the image. Every input
-// (CZI, OME-Zarr, ...) is first converted to OME-Zarr with ZarrSmith. See README.md.
+// (CZI, OME-Zarr, ...) is first converted to OME-Zarr with ZarrSmith, then resampled to an
+// isotropic voxel size (0.4 by default). See README.md.
 
 include { ZARRSMITH_CONVERSION                            } from '../../modules/local/zarrsmith_conversion/main'
+include { ZARRSMITH_RESAMPLE                              } from '../../modules/local/zarrsmith_resample/main'
 include { CELLPOSE_SAM_ZARR_MIF as CELLPOSE_NUCLEI        } from '../../modules/local/cellpose_sam_zarr_mif/main'
 include { CELLPOSE_SAM_ZARR_MIF as CELLPOSE_CELLS         } from '../../modules/local/cellpose_sam_zarr_mif/main'
 include { ZARRSMITH_FEATURE_EXTRACTION as FEATURES_NUCLEI } from '../../modules/local/zarrsmith_feature_extraction/main'
@@ -57,20 +59,44 @@ workflow {
     def conversionColumns = ['microscope', 'scene_index', 'channel_names', 'channel_colors', 'chunk_size',
                              'max_size(MB)', 'zarr_format', 'num_levels', 'downscale_factor', 'subset',
                              'shards', 'shard_target_mb', 'shard_exclude_axes', 'num_workers', 'drop_singleton']
+    // A blank output leaves the converted OME-Zarr in the work directory (<dataset_id>.ome.zarr):
+    // only the resampled image is kept.
     def conversionMeta = { Map row ->
-        [id: row.id, zarr_output: outputPath(row, 'output', 'zarr', "${row.id}.ome.zarr")] +
+        [id: row.id, zarr_output: Utils.resolveOutput(row, 'output', null, row.id)] +
             conversionColumns.collectEntries { key -> [(key): setting(row, key)] }.findAll { key, value -> value != null }
     }
 
     ZARRSMITH_CONVERSION(ch_input.map { id, row, input -> tuple(conversionMeta(row), input) })
 
-    // [id, image, row]
-    ch_images = ZARRSMITH_CONVERSION.out.zarr
+    // ---------------------------------------------------------------------------------------
+    // 2. Resampling to an isotropic voxel size: pixel_size, in the units of the dataset (micrometer)
+    // ---------------------------------------------------------------------------------------
+    def resampleMeta = { Map row ->
+        def pixelSize = setting(row, 'pixel_size')
+        if (!pixelSize) {
+            error "${row.id}: no pixel_size (the voxel size to resample to)"
+        }
+        [
+            id         : row.id,
+            pixel_size : pixelSize,
+            zarr_output: outputPath(row, 'resampled_output', 'resampled', "${row.id}_resampled.ome.zarr"),
+        ]
+    }
+
+    ZARRSMITH_RESAMPLE(
+        ZARRSMITH_CONVERSION.out.zarr
+            .map { meta, zarr -> tuple(meta.id, zarr) }
+            .join(ch_rows)
+            .map { id, zarr, row -> tuple(resampleMeta(row), zarr) }
+    )
+
+    // [id, image, row]: the resampled image, which is segmented and measured
+    ch_images = ZARRSMITH_RESAMPLE.out.zarr
         .map { meta, zarr -> tuple(meta.id, zarr) }
         .join(ch_rows)
 
     // ---------------------------------------------------------------------------------------
-    // 2. Cellpose-SAM, once per segmentation: nuclei_* and cells_* columns
+    // 3. Cellpose-SAM, once per segmentation: nuclei_* and cells_* columns
     // ---------------------------------------------------------------------------------------
     def cellposeMeta = { Map row, String seg ->
         def key = { String name -> "${seg}_${name}".toString() }
@@ -112,7 +138,7 @@ workflow {
     CELLPOSE_CELLS(cellposeInputs('cells'), ch_cellpose_model)
 
     // ---------------------------------------------------------------------------------------
-    // 3. Features of each label image, against every channel of the image
+    // 4. Features of each label image, against every channel of the image
     // ---------------------------------------------------------------------------------------
     // The labels have the voxel size of the level they were segmented at, so their level 0
     // is measured against that level of the image.

@@ -4,19 +4,22 @@ Two Cellpose-SAM segmentations of each dataset, one per stain: **nuclei** from D
 **cells** from phalloidin. The features of both label images are then measured against the
 image. Each row of the input CSV is one dataset, and all rows run in parallel. Every input is
 first converted to OME-Zarr with ZarrSmith: a Zeiss CZI, or an OME-Zarr such as the light-sheet
-(SPIM) exports. ZarrSmith picks the reader from the input. The default Cellpose settings are
-those of `cellpose_gfp_simple_261202.ipynb`: each plane is segmented in 2D, and the masks are
-stitched across z.
+(SPIM) exports. ZarrSmith picks the reader from the input. The image is then resampled to an
+isotropic voxel size (0.4 micrometer by default), and both segmentations and the features use
+the resampled image. The default Cellpose settings are those of
+`cellpose_gfp_simple_261202.ipynb`: each plane is segmented in 2D, and the masks are stitched
+across z.
 
 ## Steps
 
 | # | Step | Module |
 | --- | --- | --- |
 | 1 | Convert the input to OME-Zarr | `ZARRSMITH_CONVERSION` |
-| 2a | Cellpose-SAM on the nuclei channel (DAPI) | `CELLPOSE_SAM_ZARR_MIF` as `CELLPOSE_NUCLEI` |
-| 2b | Cellpose-SAM on the cells channel (phalloidin) | `CELLPOSE_SAM_ZARR_MIF` as `CELLPOSE_CELLS` |
-| 3a | Measure every nucleus against every channel | `ZARRSMITH_FEATURE_EXTRACTION` as `FEATURES_NUCLEI` |
-| 3b | Measure every cell against every channel | `ZARRSMITH_FEATURE_EXTRACTION` as `FEATURES_CELLS` |
+| 2 | Resample to an isotropic voxel size | `ZARRSMITH_RESAMPLE` |
+| 3a | Cellpose-SAM on the nuclei channel (DAPI) | `CELLPOSE_SAM_ZARR_MIF` as `CELLPOSE_NUCLEI` |
+| 3b | Cellpose-SAM on the cells channel (phalloidin) | `CELLPOSE_SAM_ZARR_MIF` as `CELLPOSE_CELLS` |
+| 4a | Measure every nucleus against every channel | `ZARRSMITH_FEATURE_EXTRACTION` as `FEATURES_NUCLEI` |
+| 4b | Measure every cell against every channel | `ZARRSMITH_FEATURE_EXTRACTION` as `FEATURES_CELLS` |
 
 ## Input CSV
 
@@ -30,7 +33,8 @@ default in `nextflow.config`, or the value of `--<column>` on the command line. 
 | --- | --- | --- |
 | `dataset_id` | Name used in task tags, output names and the `dataset_id` column of the feature tables | `<input name>_<row number>` |
 | `input` | The CZI file or the OME-Zarr store | required |
-| `output` | The converted OME-Zarr | `<outdir>/zarr/<dataset_id>.ome.zarr` |
+| `output` | The converted OME-Zarr, an intermediate | the work directory (`<dataset_id>.ome.zarr`) |
+| `resampled_output` | The resampled OME-Zarr, which is segmented and measured | `<outdir>/resampled/<dataset_id>_resampled.ome.zarr` |
 | `nuclei_labels_output` | Nuclei labels (OME-Zarr) | `<outdir>/labels/<dataset_id>_nuclei.ome.zarr` |
 | `cells_labels_output` | Cell labels (OME-Zarr) | `<outdir>/labels/<dataset_id>_cells.ome.zarr` |
 | `nuclei_features_output` | Nuclei feature table | `<outdir>/measurements/<dataset_id>_nuclei_features.csv` |
@@ -48,6 +52,15 @@ as in [conv_cellpose](../conv_cellpose/README.md), with two differences in this 
 - `drop_singleton` defaults to `true`, so both kinds of input become `c z y x`.
 - `microscope` can stay blank, because ZarrSmith detects the reader: `zeiss` for `.czi`, `zarr`
   for an OME-Zarr.
+
+### Resampling (`zarrsmith resample`)
+
+| CSV column | Purpose | Default |
+| --- | --- | --- |
+| `pixel_size` | Voxel size to resample to, in the units of the dataset (micrometer): one value for all three axes, or three in Z Y X order (`1 0.4 0.4`) | `0.4` |
+
+Images are interpolated linearly, with anti-aliasing on the axes that shrink. The Cellpose
+`_diameter` and `_min_size` are in pixels of the resampled image.
 
 ### Cellpose (`nuclei_*` and `cells_*`)
 
@@ -90,9 +103,11 @@ Each label image is measured against the image level it was segmented at.
 
 ## Re-running
 
-Two steps skip their work when the output already exists, even with new settings:
+Three steps skip their work when the output already exists, even with new settings:
 
-- `ZARRSMITH_CONVERSION` skips when the OME-Zarr exists.
+- `ZARRSMITH_CONVERSION` skips when the converted OME-Zarr exists.
+- `ZARRSMITH_RESAMPLE` skips when the resampled OME-Zarr exists: delete it after changing
+  `pixel_size`.
 - `ZARRSMITH_FEATURE_EXTRACTION` skips when the CSV exists.
 
 To redo one of these steps, delete its output first. Cellpose overwrites its labels every time
