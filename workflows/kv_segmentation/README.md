@@ -1,4 +1,4 @@
-# bianchi
+# kv_segmentation
 
 Two Cellpose-SAM segmentations of each dataset, one per stain: **nuclei** from DAPI and
 **cells** from phalloidin. Each row of the input CSV is one dataset, and all rows run in
@@ -216,10 +216,10 @@ segmentation first.
 module load Nextflow/25.10.1
 module load Miniforge3/24.1.2-0
 
-nextflow run /path/to/nf-modules/workflows/bianchi/main.nf \
+nextflow run /path/to/nf-modules/workflows/kv_segmentation/main.nf \
     -lib /path/to/nf-modules/lib \
     --input_csv /path/to/samplesheet.csv \
-    --outdir /scratch/$USER/bianchi/results \
+    --outdir /scratch/$USER/kv_segmentation/results \
     --cellpose_model_path /path/to/cellpose_models/cpsam \
     -resume
 ```

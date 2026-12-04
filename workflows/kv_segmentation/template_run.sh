@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#SBATCH --job-name=bianchi
+#SBATCH --job-name=kv_segmentation
 #SBATCH --partition=htc-el8
 #SBATCH --mem=16G
 #SBATCH --time=24:00:00
@@ -16,12 +16,12 @@ set -euo pipefail
 module load Nextflow/25.10.1
 module load Miniforge3/24.1.2-0
 
-cd "/scratch/$USER/bianchi" # <---------- MODIFY IF NEEDED
+cd "/scratch/$USER/kv_segmentation" # <---------- MODIFY IF NEEDED
 
-export NF_PATH="/home/$USER/projects/nf-modules/workflows/bianchi/main.nf" # <--- MODIFY
+export NF_PATH="/home/$USER/projects/nf-modules/workflows/kv_segmentation/main.nf" # <--- MODIFY
 export LIB_PATH="/home/$USER/projects/nf-modules/lib" # <--- MODIFY
-export WDIR="/scratch/$USER/bianchi/work" # <------------ MODIFY TO YOUR DESIRED WORK LOCATION
-export OUTDIR="/scratch/$USER/bianchi/results" # <------- MODIFY: outputs of blank output columns
+export WDIR="/scratch/$USER/kv_segmentation/work" # <------------ MODIFY TO YOUR DESIRED WORK LOCATION
+export OUTDIR="/scratch/$USER/kv_segmentation/results" # <------- MODIFY: outputs of blank output columns
 export CSV_PATH="/PATH/TO/samplesheet.csv" # <----------- MODIFY
 export MDL="/g/mif-hd/shared/cellpose_models/cpsam" # <--- MODIFY IF USING A DIFFERENT MODEL
 
