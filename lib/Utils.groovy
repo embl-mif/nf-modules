@@ -226,8 +226,10 @@ class Utils {
     // ZarrSmith records every step that writes or changes an OME-Zarr image in the image itself
     // (provenance:steps, the Zarr provenance convention). The modules that run it add where the work
     // ran to that same step, through ZARRSMITH_PROVENANCE_EXTRA: the process and task, the container or
-    // conda environment, and this repository at its commit. Use in a module's script:
-    //     ${Utils.provenanceExport(task, workflow, nextflow, moduleDir)}
+    // conda environment, and this repository at its commit. They also give ZarrSmith the task's memory,
+    // ZARRSMITH_MEMORY_LIMIT, so its writes keep within it where nothing enforces it (the local
+    // executor, a cluster that does not confine jobs to their memory). Use in a module's script:
+    //     ${Utils.zarrsmithEnv(task, workflow, nextflow, moduleDir)}
 
     private static Map gitCache = [:]
 
@@ -254,7 +256,7 @@ class Utils {
         return gitCache[key]
     }
 
-    static String provenanceExport(def task, def workflow, def nextflow, def moduleDir) {
+    static String zarrsmithEnv(def task, def workflow, def nextflow, def moduleDir) {
         def git = gitInfo(moduleDir)
         def env = task.container ? null : "modules/local/${new File(moduleDir.toString()).name}/environment.yml"
         def extra = [
@@ -273,7 +275,11 @@ class Utils {
                 nextflow_version: nextflow.version?.toString(),
             ],
         ].findAll { k, v -> v != null }
-        return "export ZARRSMITH_PROVENANCE_EXTRA=${shellQuote(groovy.json.JsonOutput.toJson(extra))}"
+        def lines = ["export ZARRSMITH_PROVENANCE_EXTRA=${shellQuote(groovy.json.JsonOutput.toJson(extra))}"]
+        if (task.memory) {
+            lines << "export ZARRSMITH_MEMORY_LIMIT=${task.memory.toBytes()}"
+        }
+        return lines.join('\n')
     }
 
     // One shell word, single-quoted: safe for paths, URLs and JSON.

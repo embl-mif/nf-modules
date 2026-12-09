@@ -226,7 +226,7 @@ as `provenance:steps` in its attributes, following the
 [Zarr provenance convention](https://github.com/BioImageTools/zarr-convention-provenance). ZarrSmith
 writes the step: what was done, with which parameters and inputs, by which ZarrSmith version and
 command, and when. The module adds where it ran to that same step, through
-`ZARRSMITH_PROVENANCE_EXTRA` (`Utils.provenanceExport` in [lib/Utils.groovy](lib/Utils.groovy)):
+`ZARRSMITH_PROVENANCE_EXTRA` (`Utils.zarrsmithEnv` in [lib/Utils.groovy](lib/Utils.groovy)):
 
 | Key | Content |
 | --- | --- |
@@ -237,6 +237,12 @@ command, and when. The module adds where it ran to that same step, through
 A derived image carries the steps of the image it was made from, so a label image or a resampled copy
 shows its whole history. Modules that do not write images with ZarrSmith (the label matcher and solver, ilastik,
 Ultrack) record nothing yet.
+
+The same line also exports the task's `memory` as `ZARRSMITH_MEMORY_LIMIT`. ZarrSmith fits its writes to
+the free memory it sees, which is the job's own limit when Slurm confines jobs to their memory; where
+nothing does (the local executor, or a cluster that does not enforce it), it would see the whole node's
+memory. With the variable, its writes keep within the task's `memory` in every case, and a retry with
+more memory gives them more room.
 
 ## Workflows without a README
 

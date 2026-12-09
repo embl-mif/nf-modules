@@ -1,8 +1,8 @@
 process ZARRSMITH_PYRAMID {
     tag "${meta.id}"
     label 'process_low'
-    // `zarrsmith pyramid` (ZarrSmith): the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
-    // commit 23c15c8, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
+    // `zarrsmith pyramid` (ZarrSmith): the conda environment in environment.yml (ZarrSmith pinned to the main
+    // commit d22190a, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
     conda "${moduleDir}/environment.yml"
 
     input:
@@ -27,8 +27,8 @@ process ZARRSMITH_PYRAMID {
     def args = task.ext.args ?: ''
     // Keep this script indented with spaces only (see ZARRSMITH_ALLOCATE).
     """
-    # where this ran, added to the provenance step ZarrSmith writes into the image
-    ${Utils.provenanceExport(task, workflow, nextflow, moduleDir)}
+    # for ZarrSmith: where this ran (added to its provenance step) and the task's memory limit
+    ${Utils.zarrsmithEnv(task, workflow, nextflow, moduleDir)}
     # every level after level 0 rebuilt from level 0, in place, with the levels the store was laid
     # out with (e.g. by ZARRSMITH_ALLOCATE from the source image)
     zarrsmith pyramid \\

@@ -3,8 +3,8 @@ process MEDIAL_SHEET_SHAPE {
     // The foreground voxel positions are held in memory (float64, several copies): use a coarser
     // level (medial_resolution_level) for a large mask.
     label 'process_medium'
-    // numpy + scipy + ZarrSmith (core): the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
-    // commit 23c15c8, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
+    // numpy + scipy + ZarrSmith (core): the conda environment in environment.yml (ZarrSmith pinned to the main
+    // commit d22190a, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
     conda "${moduleDir}/environment.yml"
 
     input:

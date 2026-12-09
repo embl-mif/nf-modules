@@ -12,7 +12,8 @@ dependencies:
       # pyramid, resample, project, threshold, mask, measure, filter-labels, plan-tiles, fuse-labels).
       # Every ZarrSmith module except ZARRSMITH_CONVERSION has this same file, so Nextflow builds one
       # environment for all of them.
-      # TESTING: ZarrSmith from the timelapse_fuse branch, pinned to commit 23c15c8 (not a release):
-      # time-lapse fuse-labels, --allocate_only/--write_regions, remote inputs. Put zarrsmith==<release>
-      # back in every ZarrSmith environment.yml once that release is published.
-      - zarrsmith[remote] @ git+https://github.com/embl-mif/zarrsmith.git@23c15c8a73795ae5ce21ed5eab5392481a3bb8b5
+      # TESTING: ZarrSmith from the main branch, pinned to commit d22190a (not a release):
+      # time-lapse fuse-labels, --allocate_only/--write_regions, remote inputs, provenance
+      # (ZARRSMITH_PROVENANCE_EXTRA) and ZARRSMITH_MEMORY_LIMIT. Put zarrsmith==<release> back in every
+      # ZarrSmith environment.yml once that release is published.
+      - zarrsmith[remote] @ git+https://github.com/embl-mif/zarrsmith.git@d22190aeb9b28a560d24ff8af758ac1d8a187cb4

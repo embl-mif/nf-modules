@@ -1,8 +1,8 @@
 process ZARRSMITH_FUSE_LABELS {
     tag "${meta.id}${meta.fuse_step ? " (${meta.fuse_step}${meta.timepoints ? ' t' + meta.timepoints.first() + '-' + meta.timepoints.last() : ''}${meta.write_regions ? ' ' + meta.write_regions : ''})" : ''}"
     label 'process_medium'
-    // `zarrsmith fuse-labels` (ZarrSmith after 0.7.0: time-lapses, --allocate_only, --write_regions, remote inputs): the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
-    // commit 23c15c8, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
+    // `zarrsmith fuse-labels` (ZarrSmith after 0.7.0: time-lapses, --allocate_only, --write_regions, remote inputs): the conda environment in environment.yml (ZarrSmith pinned to the main
+    // commit d22190a, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
     conda "${moduleDir}/environment.yml"
 
     input:
@@ -108,8 +108,8 @@ process ZARRSMITH_FUSE_LABELS {
     // Keep this script indented with spaces only: Nextflow dedents it, and stray tabs
     // leave the END_VERSIONS heredoc terminator indented, so bash never closes it.
     """
-    # where this ran, added to the provenance step ZarrSmith writes into the image
-    ${Utils.provenanceExport(task, workflow, nextflow, moduleDir)}
+    # for ZarrSmith: where this ran (added to its provenance step) and the task's memory limit
+    ${Utils.zarrsmithEnv(task, workflow, nextflow, moduleDir)}
     printf '%s\\n' ${csvLines.collect { shellQuote(it) }.join(' ')} > tiles.csv
     mkdir -p "\$(dirname ${shellQuote(output_zarr)})"
     ${fuseParts.join(' ')} ${args}

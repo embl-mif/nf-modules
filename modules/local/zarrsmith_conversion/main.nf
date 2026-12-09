@@ -111,8 +111,8 @@ process ZARRSMITH_CONVERSION {
     def command = commandParts.join(' ')
 
     """
-    # where this ran, added to the provenance step ZarrSmith writes into the image
-    ${Utils.provenanceExport(task, workflow, nextflow, moduleDir)}
+    # for ZarrSmith: where this ran (added to its provenance step) and the task's memory limit
+    ${Utils.zarrsmithEnv(task, workflow, nextflow, moduleDir)}
     out=${shellQuote(output_zarr)}
     if [ -d "\$out" ] && { grep -q '"ome"' "\$out/zarr.json" 2>/dev/null || grep -q '"multiscales"' "\$out/.zattrs" 2>/dev/null; }; then
         echo "Output already exists, skipping conversion: ${output_zarr}"

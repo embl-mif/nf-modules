@@ -1,8 +1,8 @@
 process ORGANOIDCYTE_FEATURE_EXTRACTION {
     tag "${meta.id}"
     label 'process_medium'
-    // ZarrSmith (previously the image zarrsmith:0.6.6): the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
-    // commit 23c15c8, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
+    // ZarrSmith (previously the image zarrsmith:0.6.6): the conda environment in environment.yml (ZarrSmith pinned to the main
+    // commit d22190a, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
     conda "${moduleDir}/environment.yml"
 
     input:

@@ -9,7 +9,7 @@ Time-lapses are segmented in timeframe batches: `timepoints_per_job` consecutive
 timeframes per job. Labels are merged across tile borders within each timeframe, and
 the label image of one image is written by several ZarrSmith jobs in parallel.
 
-ZarrSmith runs from the modules' conda environments, pinned to the `timelapse_fuse`
+ZarrSmith runs from the modules' conda environments, pinned to a commit of its `main`
 branch until the next release (see [conf/modules.config](../../conf/modules.config)).
 
 ## Steps

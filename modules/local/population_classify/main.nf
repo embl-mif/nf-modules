@@ -1,8 +1,8 @@
 process POPULATION_CLASSIFY {
     tag "${meta.id}"
     label 'process_low'
-    // pandas + scikit-image + ZarrSmith (core): the conda environment in environment.yml (ZarrSmith pinned to the timelapse_fuse
-    // commit 23c15c8, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
+    // pandas + scikit-image + ZarrSmith (core): the conda environment in environment.yml (ZarrSmith pinned to the main
+    // commit d22190a, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
     conda "${moduleDir}/environment.yml"
 
     input:
