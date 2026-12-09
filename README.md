@@ -325,7 +325,7 @@ nf-modules/
 ├── modules/local/         single steps (one process each), each with a README describing inputs/outputs
 ├── conf/                  shared resource and cluster configuration
 ├── lib/Utils.groovy       CSV parsing and path helpers shared by all workflows (passed with -lib)
-├── assets/                empty placeholder files for optional inputs, don't delete
+├── assets/                empty placeholder files for optional inputs (don't delete), and the ba-training run template
 └── containers/            Docker images built for the workflows
 ```
 
