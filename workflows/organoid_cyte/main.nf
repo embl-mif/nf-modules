@@ -14,7 +14,7 @@ workflow {
     // that no two tiles' own label IDs can collide once offset (tile_index *
     // label_offset_step), and multicut_beta is LABEL_SOLVER's own edge-cut
     // trade-off parameter (label_solver.py itself defaults to 0.5 if omitted).
-    def label_offset_step = params.label_offset_step ?: 100000
+    def label_offset_step = params.label_offset_step ?: 1000000
     def multicut_beta     = params.multicut_beta     ?: 0.5
 
     def row_index = new java.util.concurrent.atomic.AtomicInteger(0)

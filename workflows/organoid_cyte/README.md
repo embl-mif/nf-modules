@@ -143,7 +143,7 @@ sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,,,,,,25,0,False,,,
 | `--resolution_level` | `0` | Pyramid level for tiling/segmentation when a row has none. |
 | `--intensity_resolution_level` | `0` | Pyramid level for feature extraction on the image when a row has none. |
 | `--labels_resolution_level` | `0` | Pyramid level for feature extraction on the mask when a row has none. |
-| `--label_offset_step` | `100000` | Label-ID offset between tiles. Must exceed the largest per-tile label count. |
+| `--label_offset_step` | `1000000` | Label-ID offset between tiles while stitching. Must exceed the largest per-tile label count. The final labels are numbered 1..N, so it does not show in the output. |
 | `--multicut_beta` | `0.5` | `LABEL_SOLVER` edge-cut trade-off. |
 | `--cellpose_model_path` | none | Custom pretrained Cellpose model. Defaults to Cellpose-SAM. |
 
