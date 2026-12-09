@@ -2,138 +2,134 @@
 
 nextflow.enable.dsl = 2
 
-include { ZARRSMITH_CONVERSION         } from '../../modules/local/zarrsmith_conversion/main'
-include { TILED_CELLPOSE_SAM_ZARR      } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
+// Organoid cytometry: microscopy dataset -> OME-Zarr, tiled Cellpose-SAM segmentation merged into
+// one label OME-Zarr, then per-cell features against the converted image. See README.md.
+
+include { ZARRSMITH_CONVERSION            } from '../../modules/local/zarrsmith_conversion/main'
+include { TILED_CELLPOSE_SAM_ZARR         } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
 include { ORGANOIDCYTE_FEATURE_EXTRACTION } from '../../modules/local/organoidcyte_feature_extraction/main'
 
 workflow {
-    def default_features_dir = "${file(params.outdir)}/measurements"
-    def default_labels_dir   = "${file(params.outdir)}/masks"
+    def outdir = file(params.outdir).toString()
 
-    // Pipeline-wide, not per-image -- label_offset_step must be large enough
-    // that no two tiles' own label IDs can collide once offset (tile_index *
-    // label_offset_step), and multicut_beta is LABEL_SOLVER's own edge-cut
-    // trade-off parameter (label_solver.py itself defaults to 0.5 if omitted).
-    def label_offset_step = params.label_offset_step ?: 1000000
-    def multicut_beta     = params.multicut_beta     ?: 0.5
+    // ---------------------------------------------------------------------------------------
+    // Settings: the CSV cell, else --<column> (nextflow.config), else null (the module default)
+    // ---------------------------------------------------------------------------------------
+    def text = { value -> Utils.normalizeOptionalText(value) }
+    def setting = { Map row, String key ->
+        text(row[key]) ?: (params.containsKey(key) ? text(params[key]) : null)
+    }
+    def intSetting   = { Map row, String key -> Utils.parseOptionalInt(setting(row, key), key) }
+    def floatSetting = { Map row, String key -> Utils.parseOptionalFloat(setting(row, key), key) }
+    def boolSetting  = { Map row, String key ->
+        def value = setting(row, key)
+        value == null ? null : (value.toLowerCase() in ['true', '1', 'yes', 'y'])
+    }
+    // An output column: an absolute path, or blank for the default path given here.
+    def outputPath = { Map row, String column, String defaultPath ->
+        Utils.resolveOutput(row, column, defaultPath, row.id)
+    }
+    // [meta, path, ...] -> [meta.id, path, ...], to join the outputs of the steps by sample.
+    def byId = { ch -> ch.map { items -> [items[0].id] + items.subList(1, items.size()) } }
 
-    def row_index = new java.util.concurrent.atomic.AtomicInteger(0)
-
-    input_csv_ch = Channel
+    // ---------------------------------------------------------------------------------------
+    // Input CSV: one row per dataset
+    // ---------------------------------------------------------------------------------------
+    def rowIndex = new java.util.concurrent.atomic.AtomicInteger(0)
+    ch_input = Channel
         .fromPath(params.input_csv, checkIfExists: true)
-
-    zarrsmith_inputs_ch = input_csv_ch
         .splitCsv(header: true)
         .map { row ->
-            def index = row_index.getAndIncrement()
-
-            def input_dataset = file(row.input, checkIfExists: true)
-
-            def dataset_id = Utils.normalizeOptionalText(row.dataset_id)
-                ?: "${input_dataset.simpleName}_${index + 1}"
-
-            def zarr_output = Utils.resolveOutput(row, 'output', "${dataset_id}.ome.zarr", dataset_id)
-
-            tuple(row + [id: dataset_id, zarr_output: zarr_output], input_dataset)
+            def index = rowIndex.getAndIncrement()
+            def input = file(Utils.requireColumnValue(row, 'input'), checkIfExists: true)
+            def id    = text(row.dataset_id) ?: "${input.simpleName}_${index + 1}".toString()
+            tuple(id, row + [id: id], input)
         }
+    ch_rows = ch_input.map { id, row, input -> tuple(id, row) }
 
-    ZARRSMITH_CONVERSION(zarrsmith_inputs_ch)
+    // ---------------------------------------------------------------------------------------
+    // 1. Conversion to OME-Zarr
+    // ---------------------------------------------------------------------------------------
+    def conversionColumns = ['microscope', 'scene_index', 'channel_names', 'channel_colors', 'chunk_size',
+                             'max_size(MB)', 'zarr_format', 'num_levels', 'downscale_factor', 'subset',
+                             'shards', 'shard_target_mb', 'shard_exclude_axes', 'num_workers', 'drop_singleton']
+    def conversionMeta = { Map row ->
+        [id: row.id, zarr_output: outputPath(row, 'output', "${row.id}.ome.zarr")] +
+            conversionColumns.collectEntries { key -> [(key): setting(row, key)] }.findAll { key, value -> value != null }
+    }
 
-    ch_images = ZARRSMITH_CONVERSION.out.zarr
+    ZARRSMITH_CONVERSION(ch_input.map { id, row, input -> tuple(conversionMeta(row), input) })
 
-    def withCellposeSettings = { meta ->
-        def tile_size_x  = Utils.normalizeOptionalText(meta.tile_size_x)
-        def tile_size_y  = Utils.normalizeOptionalText(meta.tile_size_y)
-        def tile_size_z  = Utils.normalizeOptionalText(meta.tile_size_z)
-        def tile_overlap = Utils.normalizeOptionalText(meta.tile_overlap)
+    ch_images = byId(ZARRSMITH_CONVERSION.out.zarr)
 
-        def resolution_level   = Utils.normalizeOptionalText(meta.resolution_level)
-        def use_physical_units = Utils.normalizeOptionalText(meta.use_physical_units)
-        def physical_units     = use_physical_units ? use_physical_units.toBoolean() : false
-
-        def x_min = Utils.normalizeOptionalText(meta.x_min)
-        def x_max = Utils.normalizeOptionalText(meta.x_max)
-        def y_min = Utils.normalizeOptionalText(meta.y_min)
-        def y_max = Utils.normalizeOptionalText(meta.y_max)
-        def z_min = Utils.normalizeOptionalText(meta.z_min)
-        def z_max = Utils.normalizeOptionalText(meta.z_max)
-
-        def diameter_value     = Utils.normalizeOptionalText(meta.cellpose_diameter)
-        def niter_value        = Utils.normalizeOptionalText(meta.cellpose_niter)
-        def cellpose_channels  = Utils.normalizeOptionalText(meta.cellpose_channels)
-        def cellpose_halo      = Utils.normalizeOptionalText(meta.cellpose_halo)
-        def flow_threshold     = Utils.normalizeOptionalText(meta.cellpose_flow_threshold)
-        def cellprob_threshold = Utils.normalizeOptionalText(meta.cellpose_cellprob_threshold)
-
-        def do_3D_text  = Utils.normalizeOptionalText(meta.do_3D)
-        def do_3D_value = do_3D_text ? do_3D_text.equalsIgnoreCase('true') : false
-
-        meta + [
-            labels_output      : Utils.resolveOutput(meta, 'labels_output', "${default_labels_dir}/${meta.id}_merged_mask.ome.zarr", meta.id),
-
+    // ---------------------------------------------------------------------------------------
+    // 2. Tiled Cellpose-SAM, merged into one label OME-Zarr
+    // ---------------------------------------------------------------------------------------
+    def cellposeMeta = { Map row ->
+        def physical = boolSetting(row, 'use_physical_units') ?: false
+        [
+            id                   : row.id,
+            labels_output        : outputPath(row, 'labels_output', "${outdir}/masks/${row.id}_merged_mask.ome.zarr"),
+            resolution_level     : intSetting(row, 'resolution_level') ?: 0,
+            use_physical_units   : physical,
             // whole voxels, or any size with use_physical_units (e.g. 60.5 micrometers)
-            tile_size_x        : Utils.parseTileSize(tile_size_x, physical_units, 'tile_size_x'),
-            tile_size_y        : Utils.parseTileSize(tile_size_y, physical_units, 'tile_size_y'),
-            tile_size_z        : Utils.parseTileSize(tile_size_z, physical_units, 'tile_size_z'),
-            tile_overlap       : tile_overlap ? tile_overlap as float : null,
-            resolution_level   : resolution_level
-                ? resolution_level as int
-                : (params.resolution_level != null ? params.resolution_level as int : null),
-            use_physical_units : physical_units,
-
-            x_min : x_min ? x_min as float : null,
-            x_max : x_max ? x_max as float : null,
-            y_min : y_min ? y_min as float : null,
-            y_max : y_max ? y_max as float : null,
-            z_min : z_min ? z_min as float : null,
-            z_max : z_max ? z_max as float : null,
-
-            diameter              : diameter_value ? diameter_value as int : null,
-            niter                 : niter_value ? niter_value as int : null,
-            segmentation_channels : cellpose_channels ?: null,
-            flow_threshold        : flow_threshold ? flow_threshold as float : null,
-            cellprob_threshold    : cellprob_threshold ? cellprob_threshold as float : null,
-            halo : cellpose_halo != null && cellpose_halo != '' ? cellpose_halo as float : 20.0,
-            do_3D : do_3D_value,
+            tile_size_x          : Utils.parseTileSize(setting(row, 'tile_size_x'), physical, 'tile_size_x'),
+            tile_size_y          : Utils.parseTileSize(setting(row, 'tile_size_y'), physical, 'tile_size_y'),
+            tile_size_z          : Utils.parseTileSize(setting(row, 'tile_size_z'), physical, 'tile_size_z'),
+            tile_overlap         : floatSetting(row, 'tile_overlap'),
+            max_tile_voxels      : setting(row, 'max_tile_voxels'),
+            tile_resize          : setting(row, 'tile_resize'),
+            x_min                : floatSetting(row, 'x_min'),
+            x_max                : floatSetting(row, 'x_max'),
+            y_min                : floatSetting(row, 'y_min'),
+            y_max                : floatSetting(row, 'y_max'),
+            z_min                : floatSetting(row, 'z_min'),
+            z_max                : floatSetting(row, 'z_max'),
+            segmentation_channels: setting(row, 'cellpose_channels'),
+            do_3D                : boolSetting(row, 'do_3D') ?: false,
+            diameter             : intSetting(row, 'cellpose_diameter'),
+            niter                : intSetting(row, 'cellpose_niter'),
+            flow_threshold       : floatSetting(row, 'cellpose_flow_threshold'),
+            cellprob_threshold   : floatSetting(row, 'cellpose_cellprob_threshold'),
+            flow3D_smooth        : floatSetting(row, 'cellpose_flow3D_smooth'),  // 3D only
+            min_size             : intSetting(row, 'cellpose_min_size'),          // to Cellpose via ext.args (nextflow.config)
+            halo                 : floatSetting(row, 'cellpose_halo'),
         ]
     }
 
     TILED_CELLPOSE_SAM_ZARR(
-        ch_images.map { meta, zarr -> tuple(withCellposeSettings(meta), zarr) },
-        label_offset_step,
-        multicut_beta,
+        ch_images.join(ch_rows).map { id, image, row -> tuple(cellposeMeta(row), image) },
+        params.label_offset_step,
+        params.multicut_beta,
     )
 
-    // mask_path is the work-dir symlink; meta.zarr_output is where the store really lives.
-    TILED_CELLPOSE_SAM_ZARR.out.labels.view { meta, _mask_path ->
+    // The label path is the work-dir symlink; meta.zarr_output is where the store really lives.
+    TILED_CELLPOSE_SAM_ZARR.out.labels.view { meta, _labels ->
         "[TILED_CELLPOSE_SAM_ZARR] ${meta.id}: final label OME-Zarr ready at ${meta.zarr_output}"
     }
 
-    feature_inputs_ch = ch_images
-        .map { meta, zarr -> tuple(meta.id, meta, zarr) }
-        .join(TILED_CELLPOSE_SAM_ZARR.out.labels.map { meta, labels -> tuple(meta.id, labels) })
-        .map { _id, meta, intensity, labels ->
-            def intensity_resolution_level = Utils.normalizeOptionalText(meta.intensity_resolution_level)
-            def labels_resolution_level    = Utils.normalizeOptionalText(meta.labels_resolution_level)
+    ch_labels = byId(TILED_CELLPOSE_SAM_ZARR.out.labels)
 
-            def features_meta = meta + [
-                csv_output: Utils.resolveOutput(meta, 'features_output', "${default_features_dir}/${meta.id}_features.csv", meta.id),
+    // ---------------------------------------------------------------------------------------
+    // 3. Per-cell features against the converted image
+    // ---------------------------------------------------------------------------------------
+    def featuresMeta = { Map row ->
+        [
+            id                                 : row.id,
+            csv_output                         : outputPath(row, 'features_output', "${outdir}/measurements/${row.id}_features.csv"),
+            features_intensity_resolution_level: intSetting(row, 'intensity_resolution_level') ?: 0,
+            features_labels_resolution_level   : intSetting(row, 'labels_resolution_level') ?: 0,
+            features_channels                  : setting(row, 'channels'),
+            features_extra_properties          : setting(row, 'extra_properties'),
+            features_extra_intensity_properties: setting(row, 'extra_intensity_properties'),
+            features_intensity_percentiles     : setting(row, 'intensity_percentiles'),
+            features_background_radius         : setting(row, 'background_radius'),
+        ]
+    }
 
-                features_intensity_resolution_level       : intensity_resolution_level
-                    ? intensity_resolution_level as int
-                    : (params.intensity_resolution_level != null ? params.intensity_resolution_level as int : 0),
-                features_labels_resolution_level          : labels_resolution_level
-                    ? labels_resolution_level as int
-                    : (params.labels_resolution_level != null ? params.labels_resolution_level as int : 0),
-                features_channels                         : Utils.normalizeOptionalText(meta.channels),
-                features_extra_properties                 : Utils.normalizeOptionalText(meta.extra_properties),
-                features_extra_intensity_properties       : Utils.normalizeOptionalText(meta.extra_intensity_properties),
-                features_intensity_percentiles            : Utils.normalizeOptionalText(meta.intensity_percentiles),
-                features_background_radius                : Utils.normalizeOptionalText(meta.background_radius),
-            ]
-            tuple(features_meta, intensity, labels)
+    ORGANOIDCYTE_FEATURE_EXTRACTION(
+        ch_images.join(ch_labels).join(ch_rows).map { id, image, labels, row ->
+            tuple(featuresMeta(row), image, labels)
         }
-
-    ORGANOIDCYTE_FEATURE_EXTRACTION(feature_inputs_ch)
-
+    )
 }
