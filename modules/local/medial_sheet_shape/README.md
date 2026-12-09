@@ -46,9 +46,9 @@ precision.
 - The foreground voxel positions are held in memory (three float64 values per voxel, several
   copies): for a large mask, use a coarser level.
 
-Runs in `ghcr.io/embl-mif/zarrsmith:0.7.0` when a container engine is enabled (Apptainer on the
+Runs in `ghcr.io/embl-mif/zarrsmith:0.7.1` when a container engine is enabled (Apptainer on the
 EMBL cluster; the image is set in `conf/modules.config`), otherwise in the conda environment of
-`environment.yml` (ZarrSmith 0.7.0, the core), the same file as the other ZarrSmith modules.
+`environment.yml` (ZarrSmith 0.7.1, the core), the same file as the other ZarrSmith modules.
 
 ## Input
 | Name | Type | Description |

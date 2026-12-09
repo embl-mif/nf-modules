@@ -2,7 +2,7 @@
 
 Runs an ilastik pixel-classification project on one tile of an OME-Zarr image, for every timepoint of a range, and writes the probabilities into an existing probability store (made by `ZARRSMITH_ALLOCATE`; `ZARRSMITH_PYRAMID` then builds its pyramid).
 
-It runs in `ghcr.io/embl-mif/ilastik_zarrsmith` (`containers/ilastik_zarrsmith`: ilastik 1.4.2 and ZarrSmith 0.7.0; the image is set in `conf/modules.config`):
+It runs in `ghcr.io/embl-mif/ilastik_zarrsmith` (`containers/ilastik_zarrsmith`: ilastik 1.4.2 and ZarrSmith 0.7.1; the image is set in `conf/modules.config`):
 
 - `ilastik_zarr.py` (ZarrSmith) reads the tile of each timepoint with a margin around it (`read_region`), so the input can be any OME-Zarr: NGFF 0.4 or 0.5, zarr v2 or v3, sharded or not.
 - `ilastik_bridge.py`, run by ilastik's own Python, classifies them, with ilastik started once for the whole task. It never touches Zarr: the tiles go through `.npy` files.

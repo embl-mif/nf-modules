@@ -33,9 +33,9 @@ images).
 `<channel>` is the channel name as it appears in the column (`C1` for
 `mean_intensity_ch0_C1`), or `ch<i>` for an unnamed channel.
 
-Runs in `ghcr.io/embl-mif/zarrsmith:0.7.0` when a container engine is enabled (Apptainer on the
+Runs in `ghcr.io/embl-mif/zarrsmith:0.7.1` when a container engine is enabled (Apptainer on the
 EMBL cluster; the image is set in `conf/modules.config`), otherwise in the conda environment of
-`environment.yml` (ZarrSmith 0.7.0, the core, which brings pandas and scikit-image), the same file
+`environment.yml` (ZarrSmith 0.7.1, the core, which brings pandas and scikit-image), the same file
 as the other ZarrSmith modules.
 
 ## Input

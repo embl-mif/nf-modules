@@ -2,7 +2,7 @@ process TAPENADE_INTENSITY_NORMALIZE {
     tag "${meta.id}"
     // Every corrected channel is held in memory as float32, plus tapenade's full-size temporaries.
     label 'process_high'
-    // tapenade 1.0.2 (normalize_intensity) + ZarrSmith 0.7.0 (core), from the conda environment in
+    // tapenade 1.0.2 (normalize_intensity) + ZarrSmith 0.7.1 (core), from the conda environment in
     // environment.yml only: there is no image with tapenade. The file is the same as the other
     // tapenade modules', so they all use one environment.
     conda "${moduleDir}/environment.yml"

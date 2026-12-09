@@ -21,7 +21,7 @@ The output is written in full each time (an existing store is replaced; the inpu
 refused as output). The whole level is held in memory, as float32, several times over: for a
 large image, compute the mask on a coarser level.
 
-Always runs in the conda environment of `environment.yml` (tapenade 1.0.2, ZarrSmith 0.7.0 core,
+Always runs in the conda environment of `environment.yml` (tapenade 1.0.2, ZarrSmith 0.7.1 core,
 Python 3.12), also when a container engine is enabled: there is no image with tapenade. Needs
 `module load Miniforge3` on the cluster.
 

@@ -2,7 +2,7 @@ process TILE_CONSTRUCTOR {
     tag "$meta.id"
     label 'process_low'
 
-    // `zarrsmith plan-tiles` (ZarrSmith 0.7.0): the image params.zarrsmith_container (conf/modules.config)
+    // `zarrsmith plan-tiles` (ZarrSmith 0.7.1): the image params.zarrsmith_container (conf/modules.config)
     // when a container engine is enabled (Apptainer on the EMBL cluster), otherwise the conda
     // environment in environment.yml. Conda is left out under a container engine: Nextflow would
     // otherwise build and activate the environment as well, since conda stays enabled for the

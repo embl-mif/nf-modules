@@ -1,7 +1,8 @@
 process ZARRSMITH_ENDOMORPH_REGIONS {
     tag "${meta.id}"
     label 'process_medium'
-    container 'ghcr.io/embl-mif/zarrsmith:0.6.6'
+    // The ZarrSmith image params.zarrsmith_container (conf/modules.config), ZarrSmith 0.7.1
+    container params.zarrsmith_container
 
     input:
     // nucleus_zarr: the clean-channel zarr, whose "<channel>_clean" nuclei are never gap.

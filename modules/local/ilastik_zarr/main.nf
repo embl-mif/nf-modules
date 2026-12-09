@@ -9,7 +9,7 @@ process ILASTIK_ZARR {
 
     label 'process_medium'
 
-    // ilastik 1.4.2 and, in a separate Python 3.12 environment, ZarrSmith 0.7.0 (containers/ilastik_zarrsmith):
+    // ilastik 1.4.2 and, in a separate Python 3.12 environment, ZarrSmith 0.7.1 (containers/ilastik_zarrsmith):
     // ZarrSmith reads the tiles and writes the probabilities, ilastik classifies them (ilastik_bridge.py,
     // run by ilastik's own Python).
     container params.ilastik_zarrsmith_container

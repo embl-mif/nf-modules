@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #SBATCH --job-name=gastruloid_sc
-#SBATCH --partition=htc-el10
+#SBATCH --partition=htc-el8
 #SBATCH --mem=16G
 #SBATCH --time=7-00:00:00
 #SBATCH --output=logs/%x_%j_%u.out

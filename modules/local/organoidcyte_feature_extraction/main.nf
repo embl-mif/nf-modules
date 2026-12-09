@@ -1,7 +1,8 @@
 process ORGANOIDCYTE_FEATURE_EXTRACTION {
     tag "${meta.id}"
     label 'process_medium'
-    container 'ghcr.io/embl-mif/zarrsmith:0.6.6'
+    // The ZarrSmith image params.zarrsmith_container (conf/modules.config), ZarrSmith 0.7.1
+    container params.zarrsmith_container
 
     input:
     tuple val(meta), path(intensity_zarr), path(labels_zarr)

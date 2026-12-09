@@ -2,7 +2,7 @@
 
 Creates an empty OME-Zarr image with the geometry of a template image, with `zarrsmith allocate`: its axes, voxel size, units, origin, chunks, pyramid levels and zarr format, unless `meta` changes them. Writers then fill level 0 (e.g. ILASTIK_ZARR, RUN_ULTRACK), and ZARRSMITH_PYRAMID builds the other levels. A crop moves the origin, so the output keeps its place in the template's space. An existing output with OME metadata is kept, so a rerun fills the same store again.
 
-Runs in `ghcr.io/embl-mif/zarrsmith:0.7.0` when a container engine is enabled (Apptainer on the EMBL cluster; the image is set in `conf/modules.config`), otherwise in the conda environment of `environment.yml` (ZarrSmith 0.7.0, the core).
+Runs in `ghcr.io/embl-mif/zarrsmith:0.7.1` when a container engine is enabled (Apptainer on the EMBL cluster; the image is set in `conf/modules.config`), otherwise in the conda environment of `environment.yml` (ZarrSmith 0.7.1, the core).
 
 ## Input
 | Name | Type | Description |

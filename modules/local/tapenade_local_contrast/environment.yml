@@ -15,6 +15,6 @@ dependencies:
       - tapenade==1.0.2
       # Imported by tapenade.preprocessing but not declared by tapenade 1.0.2.
       - ensure==1.0.4
-      # ZarrSmith 0.7.0, the core, reads the images and writes the OME-Zarr outputs: the same
+      # ZarrSmith 0.7.1, the core, reads the images and writes the OME-Zarr outputs: the same
       # release as the other ZarrSmith modules.
-      - zarrsmith==0.7.0
+      - zarrsmith==0.7.1

@@ -3,7 +3,7 @@ process MEDIAL_SHEET_SHAPE {
     // The foreground voxel positions are held in memory (float64, several copies): use a coarser
     // level (medial_resolution_level) for a large mask.
     label 'process_medium'
-    // numpy + scipy + ZarrSmith 0.7.0 (core): the image params.zarrsmith_container
+    // numpy + scipy + ZarrSmith 0.7.1 (core): the image params.zarrsmith_container
     // (conf/modules.config) when a container engine is enabled (Apptainer on the EMBL cluster),
     // otherwise the conda environment in environment.yml, the same file as the other ZarrSmith
     // modules. Conda is left out under a container engine (see ZARRSMITH_RESAMPLE).
