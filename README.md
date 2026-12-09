@@ -141,6 +141,24 @@ instead. Either way, `-lib` is **required**: it points Nextflow to the shared he
 in [lib/Utils.groovy](lib/Utils.groovy), which it doesn't find on its own because
 the workflows are in subfolders. From the repository root `-lib lib` is enough.
 
+### Test runs on ba-training
+
+For small tests, every workflow can also run on the GPU machine ba-training, without the
+cluster: Nextflow then runs all tasks on ba-training itself. Select the profile with
+`-profile ba_training` ([conf/ba_training.config](conf/ba_training.config)), or copy
+[assets/template_run_ba-training.sh](assets/template_run_ba-training.sh) to a run directory
+on `/g/mif`, edit the lines marked `# <--- MODIFY`, and run it inside `tmux`:
+
+```bash
+tmux new -s nf
+bash template_run_ba-training.sh
+```
+
+The profile uses the local executor, the shared model and caches in `/g/mif/common/shared/`
+(`/g/mif-hd` is not mounted on ba-training), and gives each GPU task one of the two V100s.
+It needs Nextflow 25.10.1 in `~/bin` (the system `nextflow` is 23.04): see the one-time setup at
+the top of `conf/ba_training.config`.
+
 ### 3. Resume after a failure
 
 Re-submit the same command. With `-resume` (on by default in the templates),
@@ -255,6 +273,7 @@ container and cache settings to your environment.
 | --- | --- |
 | [conf/base.config](conf/base.config) | CPU/memory/time per process label (`process_low`, `process_medium`, `process_high`, `process_high_memory`). Failed tasks with exit codes 1, 137, 140 or 143 (often out of memory or time) are retried with proportionally more resources. |
 | [conf/embl_hd.config](conf/embl_hd.config) | EMBL Heidelberg profile: SLURM executor, Apptainer and conda caches under `/g/mif-hd/shared/`, partition choice (`htc-el10`, `bigmem-el10` for high memory per CPU, `gpu-el10` for GPU tasks; set with `--cpu_queue`, `--bigmem_queue`, `--gpu_queue`). |
+| [conf/ba_training.config](conf/ba_training.config) | Profile `ba_training`, for test runs on ba-training: local executor, caches and model under `/g/mif/common/shared/`, one task per GPU. Included by every workflow's `nextflow.config` under `profiles`. |
 | [conf/modules.config](conf/modules.config) | Per-process overrides, e.g. the GPU type and publish directory for Ultrack, and the images of the ZarrSmith and Cellpose modules (below). |
 
 Each workflow's `nextflow.config` caps requests at `max_memory = 512.GB`,
@@ -325,7 +344,8 @@ See [containers/readme.md](containers/readme.md) to add or update a container.
 ### Adding a workflow
 
 1. Create `workflows/<name>/` with `main.nf` and a `nextflow.config` that
-   includes the three files in `conf/` (copy an existing one).
+   includes the three files in `conf/` and ends with the `ba_training` profile
+   block (copy an existing one).
 2. Reuse modules from `modules/local/` and subworkflows from
    `subworkflows/local/`. Add a new module with its own `README.md` if needed.
 3. Parse the CSV with the helpers in `lib/Utils.groovy` (e.g.
