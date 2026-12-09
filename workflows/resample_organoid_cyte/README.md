@@ -29,13 +29,16 @@ segmented and measured on the converted image, exactly as in `organoid_cyte`.
    5. `ZARRSMITH_FUSE_LABELS` – fuse the tiles into one `uint32` label image with
       `zarrsmith fuse`, renumbered by the global mapping, its pyramid sampled
       (never averaged) to follow the source image.
-4. `ZARRSMITH_FEATURE_EXTRACTION` – measure the labels against the (resampled) image
+4. `ORGANOIDCYTE_FEATURE_EXTRACTION` – measure the labels against the (resampled) image
    (`skimage.measure.regionprops`) and write a features CSV.
 
 ## Input CSV
 
-One dataset per row. Blank cells fall back to the default listed below. Only
-`input` is mandatory. Paths containing commas must be CSV-quoted. Every output
+One dataset per row. Only `input` is mandatory. Every other column, except
+`dataset_id`, the output paths and `max_size(MB)`, is also a parameter of the
+same name in `nextflow.config`: a blank cell takes that parameter (its default
+there, or `--<column>` on the command line), and a parameter left at `null`
+leaves the module's own default, as listed below. Paths containing commas must be CSV-quoted. Every output
 column (`output`, `resampled_output`, `labels_output`, `features_output`)
 must be an **absolute** path, or blank to use the default.
 
@@ -76,6 +79,7 @@ Same columns as [organoid_cyte](../organoid_cyte/README.md#2-tiled-cellpose-sam-
 `tile_size_x`, `tile_size_y`, `tile_size_z`, `max_tile_voxels`, `tile_resize`, `tile_overlap`, `resolution_level`,
 `use_physical_units`, `x_min` ... `z_max`, `cellpose_channels`, `cellpose_diameter`,
 `cellpose_niter`, `cellpose_flow_threshold`, `cellpose_cellprob_threshold`,
+`cellpose_flow3D_smooth` (default `1`), `cellpose_min_size` (default `15`),
 `cellpose_halo`, `do_3D`, and `labels_output` (default
 `<outdir>/masks/<dataset_id>_merged_mask.ome.zarr`).
 
@@ -102,12 +106,10 @@ sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,,1,,,,,25,0,,,
 | `--input_csv` | – (required) | Input CSV. |
 | `--pixel_size` | none | Pixel size for rows with an empty `pixel_size`, e.g. `1` or `"1 0.5 0.5"`. Leave unset to resample only the rows that give one. |
 | `--outdir` | `results` | Base directory for the default labels (`<outdir>/masks`) and features CSV (`<outdir>/measurements`). |
-| `--resolution_level` | `0` | Pyramid level for tiling/segmentation when a row has none. |
-| `--intensity_resolution_level` | `0` | Pyramid level for feature extraction on the image when a row has none. |
-| `--labels_resolution_level` | `0` | Pyramid level for feature extraction on the mask when a row has none. |
-| `--label_offset_step` | `100000` | Label-ID offset between tiles. Must exceed the largest per-tile label count. |
+| `--label_offset_step` | `100000` | Label-ID offset between tiles while stitching. Must exceed the largest per-tile label count. The final labels are numbered 1..N, so it does not show in the output. |
 | `--multicut_beta` | `0.5` | `LABEL_SOLVER` edge-cut trade-off. |
 | `--cellpose_model_path` | none | Custom pretrained Cellpose model. Defaults to Cellpose-SAM. |
+| `--<column>` | see `nextflow.config` | The value for every row whose CSV cell is blank, for each column above (e.g. `--do_3D true`, `--cellpose_flow3D_smooth 2`). Set defaults: `drop_singleton false`, `fast false`, `resolution_level 0`, `use_physical_units false`, `do_3D false`, `cellpose_flow3D_smooth 1`, `cellpose_min_size 15`, `cellpose_halo 20`, `intensity_resolution_level 0`, `labels_resolution_level 0`; every other one is `null` (module default). |
 
 ## Running the workflow
 

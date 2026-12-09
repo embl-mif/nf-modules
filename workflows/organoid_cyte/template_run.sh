@@ -38,6 +38,7 @@ export MDL="/g/mif-hd/shared/cellpose_models/cpsam" # <--- MODIFY IF USING A DIF
 #   --multicut_beta                LABEL_SOLVER edge-cut trade-off (default: 0.5)
 #   --cellpose_flow3D_smooth       smoothing of the 3D Cellpose flows for rows without cellpose_flow3D_smooth (default: 1)
 #   --cellpose_min_size            smallest Cellpose object in voxels for rows without cellpose_min_size (default: 15)
+#   --<column>                     any other CSV column, for rows where it is blank (defaults: nextflow.config)
 EXTRA_ARGS=(
     # --outdir "/scratch/$USER/organoid_cyte/results"
     # --resolution_level 0
