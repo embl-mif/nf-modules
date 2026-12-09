@@ -12,12 +12,16 @@ process LABEL_SOLVER {
 
     script:
     def beta_arg    = Utils.optionalCliArg("--beta", meta.beta)
+    // Objects numbered 1..N unless meta.sequential_labels is false (then the mapping keeps
+    // the tile-offset IDs: smallest node ID of each merged object).
+    def sequential_arg = meta.sequential_labels == false ? "" : "--sequential"
     def output_json = "${meta.id}_global_label_mapping.json"
 
     """
     label_solver.py \\
         --local-graphs ${local_graphs} \\
         ${beta_arg} \\
+        ${sequential_arg} \\
         --output ${output_json}
     """
 

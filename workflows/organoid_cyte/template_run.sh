@@ -34,16 +34,21 @@ export MDL="/g/mif-hd/shared/cellpose_models/cpsam" # <--- MODIFY IF USING A DIF
 #   --max_tile_voxels              most voxels one Cellpose tile may read, halo included, for images whose CSV
 #                                  row has no max_tile_voxels (default: 300000000); tile sizes, overlap and
 #                                  halo are CSV columns (tile_size_x/y/z, tile_overlap, cellpose_halo)
-#   --label_offset_step            label-ID offset step between tiles (default: 100000)
+#   --label_offset_step            label-ID offset step between tiles (default: 1000000)
 #   --multicut_beta                LABEL_SOLVER edge-cut trade-off (default: 0.5)
+#   --cellpose_flow3D_smooth       smoothing of the 3D Cellpose flows for rows without cellpose_flow3D_smooth (default: 1)
+#   --cellpose_min_size            smallest Cellpose object in voxels for rows without cellpose_min_size (default: 15)
+#   --<column>                     any other CSV column, for rows where it is blank (defaults: nextflow.config)
 EXTRA_ARGS=(
     # --outdir "/scratch/$USER/organoid_cyte/results"
     # --resolution_level 0
     # --intensity_resolution_level 0
     # --labels_resolution_level 0
     # --max_tile_voxels 300000000
-    # --label_offset_step 100000
+    # --label_offset_step 1000000
     # --multicut_beta 0.5
+    # --cellpose_flow3D_smooth 1
+    # --cellpose_min_size 15
 )
 
 nextflow run "$NF_PATH" \

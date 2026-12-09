@@ -49,7 +49,7 @@ process LOCAL_LABEL_MATCHER {
     def output_json = "${meta.id}_local_graph.json"
     """
     cat > ${output_json} <<-END_LOCAL_GRAPH
-    {"edges": [], "disaffinities": []}
+    {"edges": [], "disaffinities": [], "nodes": []}
     END_LOCAL_GRAPH
     """
 }

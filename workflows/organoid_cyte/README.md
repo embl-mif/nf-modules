@@ -22,14 +22,17 @@ features CSV per dataset.
    5. `ZARRSMITH_FUSE_LABELS` – fuse the tiles into one `uint32` label image with
       `zarrsmith fuse-labels`, renumbered by the global mapping, its pyramid sampled
       (never averaged) to follow the source image.
-3. `ZARRSMITH_FEATURE_EXTRACTION` – measure the label OME-Zarr against the
+3. `ORGANOIDCYTE_FEATURE_EXTRACTION` – measure the label OME-Zarr against the
    converted OME-Zarr (`skimage.measure.regionprops`) and write a features CSV.
    Runs per dataset once its labels are complete.
 
 ## Input CSV
 
-One dataset per row. Blank cells fall back to the default listed below. Only
-`input` is mandatory. Paths containing commas must be CSV-quoted. A relative
+One dataset per row. Only `input` is mandatory. Every other column, except
+`dataset_id`, the output paths and `max_size(MB)`, is also a parameter of the
+same name in `nextflow.config`: a blank cell takes that parameter (its default
+there, or `--<column>` on the command line), and a parameter left at `null`
+leaves the module's own default, as listed below. Paths containing commas must be CSV-quoted. A relative
 `input` is resolved against the CSV's own directory; every output column
 (`output`, `labels_output`, `features_output`) must be an **absolute**
 path, or blank to use the default.
@@ -94,6 +97,8 @@ All columns are optional.
 | `cellpose_niter` | Cellpose default | Number of mask-reconstruction iterations. |
 | `cellpose_flow_threshold` | `0.4` | Cellpose flow-error threshold. |
 | `cellpose_cellprob_threshold` | `0.0` | Cellpose cell-probability threshold. |
+| `cellpose_flow3D_smooth` | `--cellpose_flow3D_smooth` (`1`) | Sigma of the smoothing of the 3D flows (only with `do_3D`; `0` = none). With `0`, a 3D test at anisotropy 3.4 left holes running along z through about 15% of the cells. |
+| `cellpose_min_size` | `--cellpose_min_size` (`15`) | Smallest object kept, in voxels of the segmented level. |
 | `cellpose_halo` | `20` | Extra context around each tile (same units as the tile size) so cells at tile borders are segmented properly. |
 | `do_3D` | `false` | `true` to force 3D segmentation; otherwise the mode is chosen from the image anisotropy. |
 
@@ -140,12 +145,10 @@ sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,,,,,,25,0,False,,,
 | --- | --- | --- |
 | `--input_csv` | – (required) | Input CSV. |
 | `--outdir` | `results` | Base directory for the default label OME-Zarr (`<outdir>/masks`) and features CSV (`<outdir>/measurements`). |
-| `--resolution_level` | `0` | Pyramid level for tiling/segmentation when a row has none. |
-| `--intensity_resolution_level` | `0` | Pyramid level for feature extraction on the image when a row has none. |
-| `--labels_resolution_level` | `0` | Pyramid level for feature extraction on the mask when a row has none. |
-| `--label_offset_step` | `100000` | Label-ID offset between tiles. Must exceed the largest per-tile label count. |
+| `--label_offset_step` | `1000000` | Label-ID offset between tiles while stitching. Must exceed the largest per-tile label count. The final labels are numbered 1..N, so it does not show in the output. |
 | `--multicut_beta` | `0.5` | `LABEL_SOLVER` edge-cut trade-off. |
 | `--cellpose_model_path` | none | Custom pretrained Cellpose model. Defaults to Cellpose-SAM. |
+| `--<column>` | see `nextflow.config` | The value for every row whose CSV cell is blank, for each column above (e.g. `--do_3D true`, `--cellpose_flow3D_smooth 2`). Set defaults: `drop_singleton false`, `resolution_level 0`, `use_physical_units false`, `do_3D false`, `cellpose_flow3D_smooth 1`, `cellpose_min_size 15`, `cellpose_halo 20`, `intensity_resolution_level 0`, `labels_resolution_level 0`; every other one is `null` (module default). |
 
 ## Tile segmentations
 

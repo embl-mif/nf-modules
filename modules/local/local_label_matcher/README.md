@@ -14,4 +14,4 @@ Each label zarr is read at level 0, the first dataset of its NGFF `multiscales` 
 ## Output
 | Name | Type | Description |
 | --- | --- | --- |
-| `local_graph` | `tuple(meta, json)` | Local graph (`*.json`), input of `LABEL_SOLVER` |
+| `local_graph` | `tuple(meta, json)` | Local graph (`*.json`): `edges`, `disaffinities`, and `nodes` (every offset label of this tile, for LABEL_SOLVER's 1..N numbering); input of `LABEL_SOLVER` |
