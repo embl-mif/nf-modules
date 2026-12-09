@@ -274,8 +274,8 @@ usually do, and use:
 
 | When | Software |
 | --- | --- |
-| a container engine is enabled (Apptainer, as in `conf/embl_hd.config`) | `ghcr.io/embl-mif/zarrsmith:0.7.0` (ZarrSmith's Dockerfile), and `ghcr.io/embl-mif/cellpose_zarr:4.1.1-zs3` (`containers/cellpose_zarr`) for Cellpose |
-| no container engine | the module's `environment.yml` (ZarrSmith 0.7.0), built by Nextflow; needs `module load Miniforge3` |
+| a container engine is enabled (Apptainer, as in `conf/embl_hd.config`) | `ghcr.io/embl-mif/zarrsmith:0.7.1` (ZarrSmith's Dockerfile), and `ghcr.io/embl-mif/cellpose_zarr:4.1.1-zs0.7.1` (`containers/cellpose_zarr`) for Cellpose |
+| no container engine | the module's `environment.yml` (ZarrSmith 0.7.1), built by Nextflow; needs `module load Miniforge3` |
 
 Their conda environment is left out when a container engine runs: conda stays enabled on the
 cluster for the conda-only modules, and Nextflow would otherwise build and activate it as well.
@@ -286,10 +286,10 @@ core only, without the microscope readers it needs. The image names are set in
 [conf/modules.config](conf/modules.config).
 
 `TAPENADE_MASK`, `TAPENADE_LOCAL_CONTRAST` and `TAPENADE_INTENSITY_NORMALIZE` also always use their
-conda environment (tapenade 1.0.2 and the ZarrSmith 0.7.0 core, one environment shared by all three):
+conda environment (tapenade 1.0.2 and the ZarrSmith 0.7.1 core, one environment shared by all three):
 there is no image with tapenade.
 
-`ILASTIK_ZARR` always runs in `ghcr.io/embl-mif/ilastik_zarrsmith:1.4.2-zs0.7.0` (`containers/ilastik_zarrsmith`):
+`ILASTIK_ZARR` always runs in `ghcr.io/embl-mif/ilastik_zarrsmith:1.4.2-zs0.7.1` (`containers/ilastik_zarrsmith`):
 ilastik 1.4.2 classifies the tiles, which ZarrSmith reads and writes, so the raw image can be any
 OME-Zarr (NGFF 0.4 or 0.5, zarr v2 or v3).
 

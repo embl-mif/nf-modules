@@ -1,7 +1,7 @@
 process TAPENADE_MASK {
     tag "${meta.id}"
     label 'process_medium'
-    // tapenade 1.0.2 (compute_mask) + ZarrSmith 0.7.0 (core), from the conda environment in
+    // tapenade 1.0.2 (compute_mask) + ZarrSmith 0.7.1 (core), from the conda environment in
     // environment.yml only: there is no image with tapenade.
     conda "${moduleDir}/environment.yml"
 

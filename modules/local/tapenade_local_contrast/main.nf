@@ -1,7 +1,7 @@
 process TAPENADE_LOCAL_CONTRAST {
     tag "${meta.id}"
     label 'process_medium'
-    // tapenade 1.0.2 (local_contrast_enhancement) + ZarrSmith 0.7.0 (core), from the conda
+    // tapenade 1.0.2 (local_contrast_enhancement) + ZarrSmith 0.7.1 (core), from the conda
     // environment in environment.yml only: there is no image with tapenade. The file is the same
     // as TAPENADE_MASK's, so both use one environment.
     conda "${moduleDir}/environment.yml"

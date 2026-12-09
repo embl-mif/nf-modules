@@ -1,7 +1,7 @@
 process POPULATION_CLASSIFY {
     tag "${meta.id}"
     label 'process_low'
-    // pandas + scikit-image + ZarrSmith 0.7.0 (core): the image params.zarrsmith_container
+    // pandas + scikit-image + ZarrSmith 0.7.1 (core): the image params.zarrsmith_container
     // (conf/modules.config) when a container engine is enabled (Apptainer on the EMBL cluster),
     // otherwise the conda environment in environment.yml, the same file as the other ZarrSmith
     // modules. Conda is left out under a container engine (see ZARRSMITH_RESAMPLE).

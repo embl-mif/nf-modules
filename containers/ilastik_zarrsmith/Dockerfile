@@ -1,10 +1,10 @@
-# ilastik 1.4.2 (its own bundled Python) and ZarrSmith 0.7.0 (Python 3.12), for ILASTIK_ZARR:
+# ilastik 1.4.2 (its own bundled Python) and ZarrSmith 0.7.1 (Python 3.12), for ILASTIK_ZARR:
 # ZarrSmith reads the tiles and writes the probabilities into OME-Zarr (any NGFF version, zarr v2 or
 # v3), ilastik classifies them (modules/local/ilastik_zarr/resources/usr/bin/ilastik_bridge.py).
 
 # ---- Build arguments ----
 ARG PYTHON_VERSION=3.12
-ARG ZARRSMITH_VERSION=0.7.0
+ARG ZARRSMITH_VERSION=0.7.1
 # The ilastik bundle comes from the image the pipeline used before (the Linux release unpacked in /opt)
 ARG ILASTIK_IMAGE=docker.io/biocontainers/ilastik:1.4.2_cv1
 

@@ -32,7 +32,7 @@ refused as output). The enhanced level is held in memory as float64, several tim
 large image, enhance a coarser level.
 
 Always runs in the conda environment of `environment.yml`, the same file as `TAPENADE_MASK`'s
-(tapenade 1.0.2, ZarrSmith 0.7.0 core, Python 3.12), so both use one environment. Needs
+(tapenade 1.0.2, ZarrSmith 0.7.1 core, Python 3.12), so both use one environment. Needs
 `module load Miniforge3` on the cluster.
 
 ## Input

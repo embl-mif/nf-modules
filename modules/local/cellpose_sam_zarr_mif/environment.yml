@@ -12,9 +12,9 @@ dependencies:
       - torch==2.8.0+cu128
       - numpy==2.4.4
       - zarr==3.1.6
-      # ZarrSmith 0.7.0 from PyPI (the core): read_region, label writing, infer_downscale_factors.
+      # ZarrSmith 0.7.1 from PyPI (the core): read_region, label writing, infer_downscale_factors.
       # The same release as the ZarrSmith modules' environment.
-      - zarrsmith==0.7.0
+      - zarrsmith==0.7.1
       - aiohttp>=3.9,<4
       - requests>=2.32,<3
       - cellpose==4.1.1

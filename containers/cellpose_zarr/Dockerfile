@@ -10,7 +10,7 @@ ARG NUMPY_VERSION=2.4.4
 # included (the same as modules/local/cellpose_sam_zarr_mif/environment.yml).
 ARG TORCH_VERSION=2.8.0+cu128
 # ZarrSmith reads the input regions and writes the label stores (cellpose_sam_zarr.py).
-ARG ZARRSMITH_VERSION=0.7.0
+ARG ZARRSMITH_VERSION=0.7.1
 
 FROM python:${PYTHON_VERSION}-slim
 
