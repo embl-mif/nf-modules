@@ -5,8 +5,6 @@ channels:
 dependencies:
   - python=3.12
   - pip
-  # pip installs ZarrSmith from its git repository (setuptools-scm reads its version from git)
-  - git
   - pip:
       # PyTorch built for CUDA 12.8: the oldest build that runs on every GPU of the cluster,
       # Blackwell (RTX PRO 6000/4500, B200) included; the GPU nodes' driver (610) supports it.
@@ -14,13 +12,9 @@ dependencies:
       - torch==2.8.0+cu128
       - numpy==2.4.4
       - zarr==3.1.6
-      # ZarrSmith (the core, with the remote extra): read_region, allocate_zarr, write_label_region.
-      # The same commit as the ZarrSmith modules' environment.
-      # TESTING: ZarrSmith from the main branch, pinned to commit d22190a (not a release):
-      # time-lapse fuse-labels, --allocate_only/--write_regions, remote inputs, provenance
-      # (ZARRSMITH_PROVENANCE_EXTRA) and ZARRSMITH_MEMORY_LIMIT. Put zarrsmith==<release> back in every
-      # ZarrSmith environment.yml once that release is published.
-      - zarrsmith[remote] @ git+https://github.com/embl-mif/zarrsmith.git@d22190aeb9b28a560d24ff8af758ac1d8a187cb4
+      # ZarrSmith 0.7.1 from PyPI (the core): read_region, label writing, infer_downscale_factors.
+      # The same release as the ZarrSmith modules' environment.
+      - zarrsmith==0.7.1
       - aiohttp>=3.9,<4
       - requests>=2.32,<3
       - cellpose==4.1.1

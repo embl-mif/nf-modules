@@ -1,9 +1,12 @@
 process POPULATION_CLASSIFY {
     tag "${meta.id}"
     label 'process_low'
-    // pandas + scikit-image + ZarrSmith (core): the conda environment in environment.yml (ZarrSmith pinned to the main
-    // commit d22190a, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
-    conda "${moduleDir}/environment.yml"
+    // pandas + scikit-image + ZarrSmith 0.7.1 (core): the image params.zarrsmith_container
+    // (conf/modules.config) when a container engine is enabled (Apptainer on the EMBL cluster),
+    // otherwise the conda environment in environment.yml, the same file as the other ZarrSmith
+    // modules. Conda is left out under a container engine (see ZARRSMITH_RESAMPLE).
+    container params.zarrsmith_container
+    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
     // features_csv: per-cell features (ZARRSMITH_FEATURE_EXTRACTION, usually through ZARRSMITH_FILTER).

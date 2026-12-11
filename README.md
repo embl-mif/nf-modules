@@ -132,7 +132,7 @@ mkdir -p logs
 sbatch template_run.sh
 ```
 
-The job runs the Nextflow controller on the `htc-el10` partition. Nextflow then
+The job runs the Nextflow controller on the `htc-el8` partition. Nextflow then
 submits every task as its own SLURM job, so the controller itself needs little
 memory. Logs go to `logs/<job-name>_<job-id>_<user>.out` / `.err`.
 
@@ -140,6 +140,24 @@ If you prefer, you can run the `nextflow run` command from the script inside `tm
 instead. Either way, `-lib` is **required**: it points Nextflow to the shared helpers
 in [lib/Utils.groovy](lib/Utils.groovy), which it doesn't find on its own because
 the workflows are in subfolders. From the repository root `-lib lib` is enough.
+
+### Test runs on ba-training
+
+For small tests, every workflow can also run on the GPU machine ba-training, without the
+cluster: Nextflow then runs all tasks on ba-training itself. Select the profile with
+`-profile ba_training` ([conf/ba_training.config](conf/ba_training.config)), or copy
+[assets/template_run_ba-training.sh](assets/template_run_ba-training.sh) to a run directory
+on `/g/mif`, edit the lines marked `# <--- MODIFY`, and run it inside `tmux`:
+
+```bash
+tmux new -s nf
+bash template_run_ba-training.sh
+```
+
+The profile uses the local executor, the shared model and caches in `/g/mif/common/shared/`
+(`/g/mif-hd` is not mounted on ba-training), and gives each GPU task one of the two V100s.
+It needs Nextflow 25.10.1 in `~/bin` (the system `nextflow` is 23.04): see the one-time setup at
+the top of `conf/ba_training.config`.
 
 ### 3. Resume after a failure
 
@@ -309,6 +327,7 @@ container and cache settings to your environment.
 | --- | --- |
 | [conf/base.config](conf/base.config) | CPU/memory/time per process label (`process_low`, `process_medium`, `process_high`, `process_high_memory`). Failed tasks with exit codes 1, 137, 140 or 143 (often out of memory or time) are retried with proportionally more resources. |
 | [conf/embl_hd.config](conf/embl_hd.config) | EMBL Heidelberg profile: SLURM executor, Apptainer and conda caches under `/g/mif-hd/shared/`, partition choice (`htc-el10`, `bigmem-el10` for high memory per CPU, `gpu-el10` for GPU tasks; set with `--cpu_queue`, `--bigmem_queue`, `--gpu_queue`). |
+| [conf/ba_training.config](conf/ba_training.config) | Profile `ba_training`, for test runs on ba-training: local executor, caches and model under `/g/mif/common/shared/`, one task per GPU. Included by every workflow's `nextflow.config` under `profiles`. |
 | [conf/modules.config](conf/modules.config) | Per-process overrides, e.g. the GPU type and publish directory for Ultrack, and the images of the ZarrSmith and Cellpose modules (below). |
 
 Each workflow's `nextflow.config` caps requests at `max_memory = 512.GB`,
@@ -328,8 +347,8 @@ usually do, and use:
 
 | When | Software |
 | --- | --- |
-| a container engine is enabled (Apptainer, as in `conf/embl_hd.config`) | `ghcr.io/embl-mif/zarrsmith:0.7.0` (ZarrSmith's Dockerfile), and `ghcr.io/embl-mif/cellpose_zarr:4.1.1-zs3` (`containers/cellpose_zarr`) for Cellpose |
-| no container engine | the module's `environment.yml` (ZarrSmith 0.7.0), built by Nextflow; needs `module load Miniforge3` |
+| a container engine is enabled (Apptainer, as in `conf/embl_hd.config`) | `ghcr.io/embl-mif/zarrsmith:0.7.1` (ZarrSmith's Dockerfile), and `ghcr.io/embl-mif/cellpose_zarr:4.1.1-zs0.7.1` (`containers/cellpose_zarr`) for Cellpose |
+| no container engine | the module's `environment.yml` (ZarrSmith 0.7.1), built by Nextflow; needs `module load Miniforge3` |
 
 Their conda environment is left out when a container engine runs: conda stays enabled on the
 cluster for the conda-only modules, and Nextflow would otherwise build and activate it as well.
@@ -340,10 +359,10 @@ core only, without the microscope readers it needs. The image names are set in
 [conf/modules.config](conf/modules.config).
 
 `TAPENADE_MASK`, `TAPENADE_LOCAL_CONTRAST` and `TAPENADE_INTENSITY_NORMALIZE` also always use their
-conda environment (tapenade 1.0.2 and the ZarrSmith 0.7.0 core, one environment shared by all three):
+conda environment (tapenade 1.0.2 and the ZarrSmith 0.7.1 core, one environment shared by all three):
 there is no image with tapenade.
 
-`ILASTIK_ZARR` always runs in `ghcr.io/embl-mif/ilastik_zarrsmith:1.4.2-zs0.7.0` (`containers/ilastik_zarrsmith`):
+`ILASTIK_ZARR` always runs in `ghcr.io/embl-mif/ilastik_zarrsmith:1.4.2-zs0.7.1` (`containers/ilastik_zarrsmith`):
 ilastik 1.4.2 classifies the tiles, which ZarrSmith reads and writes, so the raw image can be any
 OME-Zarr (NGFF 0.4 or 0.5, zarr v2 or v3).
 
@@ -360,7 +379,7 @@ nf-modules/
 ├── modules/local/         single steps (one process each), each with a README describing inputs/outputs
 ├── conf/                  shared resource and cluster configuration
 ├── lib/Utils.groovy       CSV parsing and path helpers shared by all workflows (passed with -lib)
-├── assets/                empty placeholder files for optional inputs, don't delete
+├── assets/                empty placeholder files for optional inputs (don't delete), and the ba-training run template
 └── containers/            Docker images built for the workflows
 ```
 
@@ -379,7 +398,8 @@ See [containers/readme.md](containers/readme.md) to add or update a container.
 ### Adding a workflow
 
 1. Create `workflows/<name>/` with `main.nf` and a `nextflow.config` that
-   includes the three files in `conf/` (copy an existing one).
+   includes the three files in `conf/` and ends with the `ba_training` profile
+   block (copy an existing one).
 2. Reuse modules from `modules/local/` and subworkflows from
    `subworkflows/local/`. Add a new module with its own `README.md` if needed.
 3. Parse the CSV with the helpers in `lib/Utils.groovy` (e.g.

@@ -14,7 +14,10 @@ would silently disagree with what the neighbor's own task uses when it later
 contributes its own edges.
 
 LABEL_SOLVER (Module 5) concatenates every tile's edges/disaffinities and
-solves one multicut problem per source image.
+solves one multicut problem per source image. Each tile also lists its own
+node IDs (`nodes`), so LABEL_SOLVER can number every stitched object 1..N
+(`sequential_mapping`): the offsets only keep tiles apart while stitching and
+never reach the fused labels.
 
 The RAG-construction and multicut-solving core (`_halo_faces`,
 `_add_boundary_edges`, `build_local_graph`, `_compute_edge_costs`,
@@ -274,7 +277,8 @@ def solve_global_multicut(
         neighbor, no boundary overlap) has no entry here -- callers must fall
         back to the node's own ID unchanged (it's already globally unique via
         the offset scheme and needs no merging), not treat a missing key as
-        an error.
+        an error. `sequential_mapping` turns this into a mapping of every node
+        to an object number 1..N.
     """
     import nifty.graph as ng
     import nifty.graph.opt.multicut as nmc
@@ -338,6 +342,52 @@ def solve_global_multicut(
 
     # graph_labels is sorted, so the smallest index of an object is its smallest node ID
     return {int(label): int(graph_labels[find(i)]) for i, label in enumerate(graph_labels)}
+
+
+def sequential_mapping(label_mapping: dict[int, int], node_lists: list[np.ndarray]) -> dict[int, int]:
+    """Number the stitched objects 1..N (LABEL_SOLVER's default).
+
+    Parameters
+    ----------
+    label_mapping : dict[int, int]
+        Output of `solve_global_multicut`: node ID -> smallest node ID of its
+        object, for the nodes that appear in an edge.
+    node_lists : list[np.ndarray]
+        Every non-background node ID of every tile (the `nodes` of each local
+        graph), so that nodes touching nothing are numbered too.
+
+    Returns
+    -------
+    dict[int, int]
+        Every node ID -> its object's number. Objects are numbered in the order
+        of their smallest node ID: tile by tile, then by Cellpose label. The
+        mapping must cover every node: a node left out would keep its offset ID
+        in the fused labels and could clash with a new number, which is why the
+        caller passes the nodes of every tile.
+    """
+    arrays = [np.asarray(nodes, dtype=np.uint64).ravel() for nodes in node_lists]
+    arrays.append(np.asarray(list(label_mapping), dtype=np.uint64))
+    all_nodes = np.unique(np.concatenate(arrays))  # sorted
+    roots = np.fromiter((label_mapping.get(int(n), int(n)) for n in all_nodes), dtype=np.uint64,
+                        count=len(all_nodes))
+    _, object_index = np.unique(roots, return_inverse=True)  # sorted roots = order of smallest node ID
+    return {int(n): int(i) + 1 for n, i in zip(all_nodes, object_index.ravel())}
+
+
+def _present_labels(seg: np.ndarray, background: int = 0) -> np.ndarray:
+    """Sorted non-background label IDs of `seg`, read one slab at a time.
+
+    A table of present IDs (one bool per ID up to the largest) instead of
+    `np.unique`, which would sort a full copy of the tile. Call it on the
+    tile's own Cellpose labels, before the offset makes the IDs large.
+    """
+    max_label = int(seg.max()) if seg.size else 0
+    present = np.zeros(max_label + 1, dtype=bool)
+    for slab in seg.reshape(seg.shape[0], -1) if seg.ndim > 1 else (seg,):
+        present[slab] = True
+    if 0 <= background <= max_label:
+        present[background] = False
+    return np.flatnonzero(present)
 
 
 def relabel_segmentation(
@@ -551,7 +601,10 @@ def match_timepoint(args, t_index: int, output: str) -> None:
     else:
         raise ValueError(f"Unsupported segmentation ndim={ndim}, expected 2 or 3")
 
-    self_seg = _offset_labels(self_seg, args.tile_index * args.label_offset_step, args.background)
+    self_offset = args.tile_index * args.label_offset_step
+    # every node of this tile, for LABEL_SOLVER's 1..N numbering (also the ones without edges)
+    nodes = _present_labels(self_seg, args.background).astype(np.uint64) + np.uint64(self_offset)
+    self_seg = _offset_labels(self_seg, self_offset, args.background)
 
     neighbor_args = {
         "right": (args.right_path, args.right_tile_index),
@@ -582,9 +635,9 @@ def match_timepoint(args, t_index: int, output: str) -> None:
     )
 
     with open(output, "w", encoding="utf-8") as handle:
-        json.dump({"edges": edges.tolist(), "disaffinities": disaffinities.tolist()}, handle)
+        json.dump({"edges": edges.tolist(), "disaffinities": disaffinities.tolist(), "nodes": nodes.tolist()}, handle)
 
-    print(f"Wrote {len(edges)} edge(s) to {output}")
+    print(f"Wrote {len(edges)} edge(s) and {len(nodes)} node(s) to {output}")
 
 
 if __name__ == "__main__":

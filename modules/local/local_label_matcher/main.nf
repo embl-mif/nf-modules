@@ -56,7 +56,7 @@ process LOCAL_LABEL_MATCHER {
         ? ((meta.t_min as int)..<(meta.t_max as int)).collect { t -> "${meta.tile_dataset_id}_t${t}_local_graph.json" }
         : ["${meta.id}_local_graph.json"]
     """
-    for f in ${outputs.join(' ')}; do echo '{"edges": [], "disaffinities": []}' > "\$f"; done
+    for f in ${outputs.join(' ')}; do echo '{"edges": [], "disaffinities": [], "nodes": []}' > "\$f"; done
     """
 }
 

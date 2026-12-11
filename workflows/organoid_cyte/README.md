@@ -33,8 +33,11 @@ Large cubes are whole OME-Zarr images; the box with double side bars is the subw
 
 ## Input CSV
 
-One dataset per row. Blank cells fall back to the default listed below. Only
-`input` is mandatory. Paths containing commas must be CSV-quoted. A relative
+One dataset per row. Only `input` is mandatory. Every other column, except
+`dataset_id`, the output paths and `max_size(MB)`, is also a parameter of the
+same name in `nextflow.config`: a blank cell takes that parameter (its default
+there, or `--<column>` on the command line), and a parameter left at `null`
+leaves the module's own default, as listed below. Paths containing commas must be CSV-quoted. A relative
 `input` is resolved against the CSV's own directory; every output column
 (`output`, `labels_output`, `features_output`) must be an **absolute**
 path, or blank to use the default.
@@ -99,6 +102,8 @@ All columns are optional.
 | `cellpose_niter` | Cellpose default | Number of mask-reconstruction iterations. |
 | `cellpose_flow_threshold` | `0.4` | Cellpose flow-error threshold. |
 | `cellpose_cellprob_threshold` | `0.0` | Cellpose cell-probability threshold. |
+| `cellpose_flow3D_smooth` | `--cellpose_flow3D_smooth` (`1`) | Sigma of the smoothing of the 3D flows (only with `do_3D`; `0` = none). With `0`, a 3D test at anisotropy 3.4 left holes running along z through about 15% of the cells. |
+| `cellpose_min_size` | `--cellpose_min_size` (`15`) | Smallest object kept, in voxels of the segmented level. |
 | `cellpose_halo` | `20` | Extra context around each tile (same units as the tile size) so cells at tile borders are segmented properly. |
 | `do_3D` | `false` | `true` to force 3D segmentation; otherwise the mode is chosen from the image anisotropy. |
 
@@ -157,12 +162,10 @@ embryo_01,s3://bucket/embryo_01.ome.zarr,1024,1024,64,30,10
 | --- | --- | --- |
 | `--input_csv` | – (required) | Input CSV. |
 | `--outdir` | `results` | Base directory for the default label OME-Zarr (`<outdir>/masks`) and features CSV (`<outdir>/measurements`). |
-| `--resolution_level` | `0` | Pyramid level for tiling/segmentation when a row has none. |
-| `--intensity_resolution_level` | `0` | Pyramid level for feature extraction on the image when a row has none. |
-| `--labels_resolution_level` | `0` | Pyramid level for feature extraction on the mask when a row has none. |
-| `--label_offset_step` | `100000` | Label-ID offset between tiles. Must exceed the largest per-tile label count. |
+| `--label_offset_step` | `1000000` | Label-ID offset between tiles while stitching. Must exceed the largest per-tile label count. The final labels are numbered 1..N, so it does not show in the output. |
 | `--multicut_beta` | `0.5` | `LABEL_SOLVER` edge-cut trade-off. |
 | `--cellpose_model_path` | none | Custom pretrained Cellpose model. Defaults to Cellpose-SAM. |
+| `--<column>` | see `nextflow.config` | The value for every row whose CSV cell is blank, for each column above (e.g. `--do_3D true`, `--cellpose_flow3D_smooth 2`). Set defaults: `drop_singleton false`, `resolution_level 0`, `use_physical_units false`, `do_3D false`, `cellpose_flow3D_smooth 1`, `cellpose_min_size 15`, `cellpose_halo 20`, `intensity_resolution_level 0`, `labels_resolution_level 0`; every other one is `null` (module default). |
 | `--timepoints_per_job` | `5` | Time-lapses: timeframes per timeframe batch (one Cellpose job per tile, one write job), when a row has none. |
 | `--fuse_shares` | `1` | Write jobs per timeframe batch, when a row has none. |
 | `--storage_options` | none | JSON fsspec options for remote images, e.g. `'{"endpoint_url": "https://s3.example.org"}'` or `'{"profile": "lab"}'`. See [Remote images](#remote-images). |
@@ -180,8 +183,9 @@ always local paths.
   (ZarrSmith refuses credential keys there). Keep them in an AWS profile
   (`~/.aws`, then `--storage_options '{"profile": "NAME"}'`) or in the environment
   of the jobs; ask your cluster admins how to provide them to batch jobs.
-- Remote images need ZarrSmith after 0.7.0 in every image that reads them, including
-  `ORGANOIDCYTE_FEATURE_EXTRACTION`, which pins `ghcr.io/embl-mif/zarrsmith:0.6.6`.
+- Remote images need ZarrSmith 0.7.1 or later in every step that reads them (the images in
+  `conf/modules.config`). `gs://` also needs `gcsfs`, which those images do not include:
+  read a public Google Cloud bucket over `https://storage.googleapis.com/<bucket>/...` instead.
 - Plain `https://` object storage works for reading one image; reading large levels
   over the network is slower than from the cluster filesystem, so segment at a
   coarser `resolution_level` to try a dataset first.

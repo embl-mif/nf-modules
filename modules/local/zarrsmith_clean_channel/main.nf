@@ -1,9 +1,13 @@
 process ZARRSMITH_CLEAN_CHANNEL {
     tag "${meta.id}"
     label 'process_high'
-    // `zarrsmith mask` (ZarrSmith): the conda environment in environment.yml (ZarrSmith pinned to the main
-    // commit d22190a, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
-    conda "${moduleDir}/environment.yml"
+    // `zarrsmith mask` (ZarrSmith 0.7.1): the image params.zarrsmith_container (conf/modules.config)
+    // when a container engine is enabled (Apptainer on the EMBL cluster), otherwise the conda
+    // environment in environment.yml. Conda is left out under a container engine: Nextflow would
+    // otherwise build and activate the environment as well, since conda stays enabled for the
+    // conda-only modules (ZARRSMITH_CONVERSION).
+    container params.zarrsmith_container
+    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
     tuple val(meta), path(intensity_zarr), path(labels_zarr)

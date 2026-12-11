@@ -1,9 +1,10 @@
 process ORGANOIDCYTE_FEATURE_EXTRACTION {
     tag "${meta.id}"
     label 'process_medium'
-    // ZarrSmith (previously the image zarrsmith:0.6.6): the conda environment in environment.yml (ZarrSmith pinned to the main
-    // commit d22190a, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
-    conda "${moduleDir}/environment.yml"
+    // ZarrSmith 0.7.1: the image params.zarrsmith_container (conf/modules.config) when a container engine
+    // is enabled, otherwise the conda environment in environment.yml (the same as the other ZarrSmith modules)
+    container params.zarrsmith_container
+    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
     // intensity_zarr: the image, or a NO_* sentinel when meta.intensity_uri gives it as a remote address

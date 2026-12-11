@@ -5,9 +5,9 @@ itself (its lower and upper surfaces) and writes a corrected copy, with `zarrsmi
 Only a Z translation per channel is corrected; the copy keeps the chunks, shards, compression and
 metadata of the input. Fixed shifts (`chromatic_shifts`) skip the estimate.
 
-Runs in `ghcr.io/embl-mif/zarrsmith:0.7.0` when a container engine is enabled (Apptainer on the
+Runs in `ghcr.io/embl-mif/zarrsmith:0.7.1` when a container engine is enabled (Apptainer on the
 EMBL cluster; the image is set in `conf/modules.config`), otherwise in the conda environment of
-`environment.yml` (ZarrSmith 0.7.0, the core), the same file as the other ZarrSmith modules.
+`environment.yml` (ZarrSmith 0.7.1, the core), the same file as the other ZarrSmith modules.
 
 If `zarr_output` already holds a complete OME-Zarr, the step is skipped (the report is then only
 emitted if it is still there); an incomplete one is removed and written again.

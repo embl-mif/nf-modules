@@ -37,8 +37,10 @@ workflow TILED_CELLPOSE_SAM_ZARR {
     def noMapping       = file("${repoRootDir}/assets/NO_FILE")
     def tileConstructorKeys = ['halo', 'resolution_level', 'tile_overlap', 'tile_size_x', 'tile_size_y', 'tile_size_z',
                                'use_physical_units', 'x_min', 'x_max', 'y_min', 'y_max', 'z_min', 'z_max']
+    // min_size and stitch_threshold reach the tiles for a workflow's ext.args (the module has no
+    // input for them).
     def cellposeKeys = ['diameter', 'niter', 'segmentation_channels', 'flow_threshold', 'cellprob_threshold', 'halo',
-                        'flow3D_smooth']
+                        'flow3D_smooth', 'min_size', 'stitch_threshold']
 
     // A per-image setting (CSV column, in meta), else the run's parameter, else the default.
     def setting = { meta, key, fallback ->

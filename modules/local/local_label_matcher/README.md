@@ -14,4 +14,4 @@ Each label zarr is read at level 0, the first dataset of its NGFF `multiscales` 
 ## Output
 | Name | Type | Description |
 | --- | --- | --- |
-| `local_graph` | `tuple(meta, json)` | Local graph (`*.json`), input of `LABEL_SOLVER`. For a time-lapse batch (`meta.t_min` set), one graph per timepoint, `<tile_dataset_id>_t<T>_local_graph.json` with `T` the timepoint of the time-lapse: the stores hold `t_max - t_min` timepoints along `t`, matched one at a time against the same timepoint of the neighbours |
+| `local_graph` | `tuple(meta, json)` | Local graph (`*.json`): `edges`, `disaffinities`, and `nodes` (every offset label of this tile, for LABEL_SOLVER's 1..N numbering); input of `LABEL_SOLVER`. For a time-lapse batch (`meta.t_min` set), one graph per timepoint, `<tile_dataset_id>_t<T>_local_graph.json` with `T` the timepoint of the time-lapse: the stores hold `t_max - t_min` timepoints along `t`, matched one at a time against the same timepoint of the neighbours |

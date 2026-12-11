@@ -62,9 +62,11 @@ process CELLPOSE_SAM_ZARR_MIF {
     }
     maxRetries 2
     
-    // Cellpose-SAM 4.1.1, PyTorch 2.8 (CUDA 12.8) and ZarrSmith: the conda environment in environment.yml (ZarrSmith pinned to the main
-    // commit d22190a, for testing), also when Apptainer is enabled, as ZARRSMITH_CONVERSION.
-    conda "${moduleDir}/environment.yml"
+    // Cellpose-SAM 4.1.1, PyTorch 2.8 (CUDA 12.8) and ZarrSmith 0.7.1: the image
+    // params.cellpose_zarr_container (built from containers/cellpose_zarr) when a container engine is
+    // enabled, otherwise the conda environment in environment.yml (the same packages).
+    container params.cellpose_zarr_container
+    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
 
     input:
     tuple val(meta), path(local_image), val(image_uri)
