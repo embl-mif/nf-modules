@@ -2,7 +2,8 @@ process LABEL_SOLVER {
     tag "$meta.id"
     label "process_low"
 
-    container "ghcr.io/embl-mif/multicut_stitching:0.8.0"
+    // label_matching.py and label_solver.py are in the image (containers/multicut_stitching)
+    container "ghcr.io/embl-mif/multicut_stitching:0.9.0"
 
     input:
     tuple val(meta), path(local_graphs)

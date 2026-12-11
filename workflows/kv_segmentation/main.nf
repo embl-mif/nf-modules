@@ -146,7 +146,7 @@ workflow {
         ] + tilingKeys.collectEntries { k -> [(k): setting(row, k)] }.findAll { k, v -> v != null }
     }
     def cellposeInputs = { String seg -> ch_images.map { id, image, row -> tuple(cellposeMeta(row, seg), image) } }
-    def labelOffsetStep = params.label_offset_step ?: 100000
+    def labelOffsetStep = params.label_offset_step
     def multicutBeta    = params.multicut_beta ?: 0.5
 
     TILED_NUCLEI(cellposeInputs('nuclei'), labelOffsetStep, multicutBeta)

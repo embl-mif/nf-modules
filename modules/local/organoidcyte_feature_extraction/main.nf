@@ -73,4 +73,18 @@ process ORGANOIDCYTE_FEATURE_EXTRACTION {
         zarrsmith: \$(python -c 'from importlib.metadata import version; print(version("zarrsmith"))' 2>/dev/null || echo "unknown")
     END_VERSIONS
     """
+
+    stub:
+    output_csv = meta.csv_output ?: "${meta.id}_features.csv"
+    output_csv_link = new File(output_csv.toString()).name
+    def intensity = Utils.normalizeOptionalText(meta.intensity_uri) ?: intensity_zarr
+    """
+    mkdir -p "\$(dirname ${Utils.shellQuote(output_csv)})"
+    printf 'dataset_id,intensity,labels\\n%s,%s,%s\\n' ${Utils.shellQuote(meta.id)} ${Utils.shellQuote(intensity)} ${Utils.shellQuote(labels_zarr)} > ${Utils.shellQuote(output_csv)}
+    ${Utils.shellLinkOutput(output_csv)}
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        zarrsmith: "stub"
+    END_VERSIONS
+    """
 }

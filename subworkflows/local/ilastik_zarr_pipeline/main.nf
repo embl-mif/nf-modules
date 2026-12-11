@@ -12,7 +12,7 @@ workflow ILASTIK_ZARR_PIPELINE {
     main:
     ch_versions = Channel.empty()
 
-    def repoRootDir = workflow.projectDir.getParent().getParent()
+    def repoRootDir = moduleDir.parent.parent.parent  // subworkflows/local/<name> -> the repository
     def noImageSentinel = file("${repoRootDir}/assets/NO_FILE")
 
     EXTRACT_ILASTIK_CLASSES(ch_project)

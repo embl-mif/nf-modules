@@ -41,4 +41,10 @@ RUN micromamba install -y -n base -c conda-forge \
     find /opt/conda -follow -type f -name '*.a'   -delete || true && \
     find /opt/conda -follow -type f -name '*.pyc' -delete || true
 
+# The stitching scripts, one copy for LOCAL_LABEL_MATCHER (label_matching.py) and LABEL_SOLVER
+# (label_solver.py, which imports label_matching): on the PATH and importable.
+COPY --chmod=755 label_matching.py label_solver.py /opt/stitching/
+ENV PATH=/opt/stitching:$PATH \
+    PYTHONPATH=/opt/stitching
+
 CMD ["python"]

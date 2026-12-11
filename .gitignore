@@ -1,2 +1,9 @@
 __pycache__/
 *.pyc
+
+# nf-test (tests/README.md)
+.nf-test/
+.nf-test.log
+
+# one person's Claude Code settings (permissions, paths): never committed
+.claude/settings.local.json

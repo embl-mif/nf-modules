@@ -1,0 +1,12 @@
+# Tools to run the tests of this repository (see tests/README.md):
+#   conda env create -f tests/environment.yml      (or mamba)
+#   conda activate nf-test
+name: nf-test
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - openjdk=17
+  - nextflow=25.10.1
+  - nf-test=0.9.5

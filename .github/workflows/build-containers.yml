@@ -5,6 +5,10 @@ name: Build containers
 # - Push to main: rebuilds only the folders changed by the push.
 # - Pull request: builds the changed folders to check they work, without pushing.
 # - Manual run (Actions tab): builds one folder, or all of them if left empty.
+# - Manual run with a ZarrSmith commit (zarrsmith_ref): builds the images that install ZarrSmith
+#   (cellpose_zarr, ilastik_zarrsmith) with that commit instead of the release, tagged
+#   zs-sha-<commit> (e.g. cellpose_zarr:zs-sha-9d837b0), never :latest. Pipelines use them with
+#   --zarrsmith_commit <commit> (conf/modules.config).
 
 on:
   push:
@@ -24,6 +28,10 @@ on:
         description: "Replace the image if this VERSION tag already exists"
         type: boolean
         default: false
+      zarrsmith_ref:
+        description: "ZarrSmith commit to install instead of the release (images with ZARRSMITH_REF only)"
+        required: false
+        default: ""
 
 jobs:
   changes:
@@ -40,6 +48,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           INPUT_CONTAINER: ${{ inputs.container }}
+          ZARRSMITH_REF: ${{ inputs.zarrsmith_ref }}
           PUSH_BEFORE: ${{ github.event.before }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -62,6 +71,14 @@ jobs:
 
           selected=()
           for d in $dirs; do
+            # with a ZarrSmith commit, only the images that can install one
+            if [ -n "$ZARRSMITH_REF" ] && ! grep -q '^ARG ZARRSMITH_REF' "containers/$d/Dockerfile" 2>/dev/null; then
+              if [ -n "$INPUT_CONTAINER" ]; then
+                echo "::error::containers/$d cannot install a ZarrSmith commit (no ARG ZARRSMITH_REF)"
+                exit 1
+              fi
+              continue
+            fi
             if [ -f "containers/$d/Dockerfile" ] && [ -f "containers/$d/VERSION" ]; then
               selected+=("$d")
             elif [ "$EVENT" = "workflow_dispatch" ] && [ -n "$INPUT_CONTAINER" ]; then
@@ -96,8 +113,19 @@ jobs:
 
       - name: Read version
         id: ver
+        env:
+          ZARRSMITH_REF: ${{ inputs.zarrsmith_ref }}
         run: |
-          version=$(tr -d '[:space:]' < "containers/${{ matrix.container }}/VERSION")
+          if [ -n "$ZARRSMITH_REF" ]; then
+            # an image of a ZarrSmith commit: tagged with the commit, never with the release VERSION
+            if ! [[ "$ZARRSMITH_REF" =~ ^[0-9a-f]{7,40}$ ]]; then
+              echo "::error::zarrsmith_ref must be a commit hash (7 to 40 hex digits), got '$ZARRSMITH_REF'"
+              exit 1
+            fi
+            version="zs-sha-${ZARRSMITH_REF:0:7}"
+          else
+            version=$(tr -d '[:space:]' < "containers/${{ matrix.container }}/VERSION")
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.container }}" >> "$GITHUB_OUTPUT"
 
@@ -113,8 +141,9 @@ jobs:
 
       # Pipelines pin images by tag, so a published tag must not change silently.
       # Changing a Dockerfile requires bumping its VERSION, unless the manual run asks to overwrite.
+      # (an image of a ZarrSmith commit may be rebuilt: the same commit gives the same ZarrSmith)
       - name: Check the tag is not already published
-        if: env.PUSH == 'true' && !inputs.overwrite
+        if: env.PUSH == 'true' && !inputs.overwrite && inputs.zarrsmith_ref == ''
         run: |
           ref="${{ steps.ver.outputs.image }}:${{ steps.ver.outputs.version }}"
           if docker buildx imagetools inspect "$ref" > /dev/null 2>&1; then
@@ -129,7 +158,7 @@ jobs:
           images: ${{ steps.ver.outputs.image }}
           tags: |
             type=raw,value=${{ steps.ver.outputs.version }}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ inputs.zarrsmith_ref == '' }}
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -138,3 +167,5 @@ jobs:
           push: ${{ env.PUSH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            ZARRSMITH_REF=${{ inputs.zarrsmith_ref }}

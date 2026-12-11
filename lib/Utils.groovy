@@ -217,6 +217,26 @@ class Utils {
         return "ln -sfn ${quote(text)} ${quote(new File(text).name)}"
     }
 
+    // ---- per-row settings ----------------------------------------------------------------------
+    // A setting of one CSV row: its cell, else the run's parameter (--<key>, nextflow.config), else
+    // null (the module's default). Shared by the workflows and PREPARE_IMAGES.
+    static String setting(Map row, String key, Map params) {
+        return normalizeOptionalText(row[key]) ?: (params.containsKey(key) ? normalizeOptionalText(params[key]) : null)
+    }
+
+    static Integer intSetting(Map row, String key, Map params) {
+        return parseOptionalInt(setting(row, key, params), key)
+    }
+
+    static Double floatSetting(Map row, String key, Map params) {
+        return parseOptionalFloat(setting(row, key, params), key)
+    }
+
+    static Boolean boolSetting(Map row, String key, Map params) {
+        def value = setting(row, key, params)
+        return value == null ? null : (value.toLowerCase() in ['true', '1', 'yes', 'y'])
+    }
+
     static String optionalCliArg(String flag, def value) {
         def normalized = normalizeOptionalText(value)
         return normalized != null ? "${flag} ${normalized}" : ""

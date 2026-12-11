@@ -17,4 +17,4 @@ dependencies:
       - ensure==1.0.4
       # ZarrSmith 0.7.1, the core, reads the images and writes the OME-Zarr outputs: the same
       # release as the other ZarrSmith modules.
-      - zarrsmith==0.7.1
+      - zarrsmith[remote]==0.7.1   # remote: gs://, as the images

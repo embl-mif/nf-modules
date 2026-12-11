@@ -162,7 +162,7 @@ embryo_01,s3://bucket/embryo_01.ome.zarr,1024,1024,64,30,10
 | --- | --- | --- |
 | `--input_csv` | – (required) | Input CSV. |
 | `--outdir` | `results` | Base directory for the default label OME-Zarr (`<outdir>/masks`) and features CSV (`<outdir>/measurements`). |
-| `--label_offset_step` | `1000000` | Label-ID offset between tiles while stitching. Must exceed the largest per-tile label count. The final labels are numbered 1..N, so it does not show in the output. |
+| `--label_offset_step` | `1000000` | Label-ID offset between tiles while stitching (one default for every workflow, in `conf/modules.config`). Must exceed the largest label Cellpose gives one tile; LOCAL_LABEL_MATCHER stops if a tile has more. The final labels are numbered 1..N, so it does not show in the output. |
 | `--multicut_beta` | `0.5` | `LABEL_SOLVER` edge-cut trade-off. |
 | `--cellpose_model_path` | none | Custom pretrained Cellpose model. Defaults to Cellpose-SAM. |
 | `--<column>` | see `nextflow.config` | The value for every row whose CSV cell is blank, for each column above (e.g. `--do_3D true`, `--cellpose_flow3D_smooth 2`). Set defaults: `drop_singleton false`, `resolution_level 0`, `use_physical_units false`, `do_3D false`, `cellpose_flow3D_smooth 1`, `cellpose_min_size 15`, `cellpose_halo 20`, `intensity_resolution_level 0`, `labels_resolution_level 0`; every other one is `null` (module default). |

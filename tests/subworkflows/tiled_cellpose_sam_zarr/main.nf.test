@@ -1,0 +1,99 @@
+// TILED_CELLPOSE_SAM_ZARR with every process stubbed: how many jobs each step runs, and that each
+// step waits for the right group (the tiles of one image, or of one batch of timepoints). The tile
+// plan stub makes params.stub_tiles tiles in a row along x and gives params.stub_size_t timepoints.
+nextflow_workflow {
+
+    name "TILED_CELLPOSE_SAM_ZARR"
+    script "subworkflows/local/tiled_cellpose_sam_zarr/main.nf"
+    workflow "TILED_CELLPOSE_SAM_ZARR"
+    tag "subworkflows"
+    tag "tiled_cellpose_sam_zarr"
+    options "-stub"
+
+    test("an image without a t axis: one job per tile, one solve, one fusion") {
+        when {
+            params {
+                outdir     = "$outputDir"
+                stub_tiles = 3
+            }
+            workflow {
+                """
+                input[0] = Channel.of([[id: 'img', resolution_level: 0], file("${baseDir}/tests/data/image.ome.zarr")])
+                input[1] = 1000000
+                input[2] = 0.5
+                """
+            }
+        }
+        then {
+            def count = { step -> workflow.trace.tasks().count { it.name.contains(":${step} ") } }
+            assert workflow.success
+            assert count('TILE_CONSTRUCTOR') == 1
+            assert count('CELLPOSE_SAM_ZARR_MIF') == 3
+            assert count('LOCAL_LABEL_MATCHER') == 3
+            assert count('LABEL_SOLVER') == 1
+            assert count('ZARRSMITH_FUSE_LABELS_ALLOCATE') == 1
+            assert count('ZARRSMITH_FUSE_LABELS_WRITE') == 1
+            assert count('ZARRSMITH_PYRAMID') == 1
+            assert workflow.out.labels.size() == 1
+            assert workflow.out.labels[0][0].id == 'img'
+            assert workflow.out.labels[0][0].zarr_output == "$outputDir/masks/img_merged_labels.ome.zarr"
+        }
+    }
+
+    test("a time-lapse: tiles x batches of timepoints, one solve per timepoint, write shares") {
+        when {
+            params {
+                outdir      = "$outputDir"
+                stub_tiles  = 2
+                stub_size_t = 7
+            }
+            workflow {
+                """
+                // 7 timepoints, 3 per job: batches [0, 3), [3, 6), [6, 7); 2 write jobs per batch
+                input[0] = Channel.of([[id: 'movie', resolution_level: 0, timepoints_per_job: '3', fuse_shares: '2'],
+                                       file("${baseDir}/tests/data/image.ome.zarr")])
+                input[1] = 1000000
+                input[2] = 0.5
+                """
+            }
+        }
+        then {
+            def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains(":${step} ") } }
+            assert workflow.success
+            assert tasks('CELLPOSE_SAM_ZARR_MIF').size() == 2 * 3     // tiles x batches
+            assert tasks('LOCAL_LABEL_MATCHER').size() == 2 * 3
+            assert tasks('LABEL_SOLVER').size() == 7                  // one per timepoint
+            assert tasks('LABEL_SOLVER').collect { it.name }.findAll { it.contains('movie_t6') }.size() == 1
+            assert tasks('ZARRSMITH_FUSE_LABELS_ALLOCATE').size() == 1
+            assert tasks('ZARRSMITH_FUSE_LABELS_WRITE').size() == 3 * 2 // batches x shares
+            assert tasks('ZARRSMITH_PYRAMID').size() == 1
+            assert workflow.out.labels.size() == 1
+        }
+    }
+
+    test("two images: each is fused once, from its own tiles only") {
+        when {
+            params {
+                outdir     = "$outputDir"
+                stub_tiles = 2
+            }
+            workflow {
+                """
+                input[0] = Channel.of(
+                    [[id: 'a', resolution_level: 0], file("${baseDir}/tests/data/image.ome.zarr")],
+                    [[id: 'b', resolution_level: 0], file("${baseDir}/tests/data/image.ome.zarr")])
+                input[1] = 1000000
+                input[2] = 0.5
+                """
+            }
+        }
+        then {
+            def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains(":${step} ") } }
+            assert workflow.success
+            assert tasks('CELLPOSE_SAM_ZARR_MIF').size() == 4
+            assert tasks('LABEL_SOLVER').size() == 2
+            assert tasks('ZARRSMITH_PYRAMID').size() == 2
+            assert workflow.out.labels.collect { it[0].id }.sort() == ['a', 'b']
+        }
+    }
+}

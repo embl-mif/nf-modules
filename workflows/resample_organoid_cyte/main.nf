@@ -6,7 +6,7 @@ nextflow.enable.dsl = 2
 // Cellpose-SAM segmentation merged into one label OME-Zarr, then per-cell features against the
 // (resampled) image. See README.md.
 
-include { ZARRSMITH_CONVERSION            } from '../../modules/local/zarrsmith_conversion/main'
+include { PREPARE_IMAGES                  } from '../../subworkflows/local/prepare_images/main'
 include { ZARRSMITH_RESAMPLE              } from '../../modules/local/zarrsmith_resample/main'
 include { TILED_CELLPOSE_SAM_ZARR         } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
 include { ORGANOIDCYTE_FEATURE_EXTRACTION } from '../../modules/local/organoidcyte_feature_extraction/main'
@@ -17,59 +17,23 @@ workflow {
     // ---------------------------------------------------------------------------------------
     // Settings: the CSV cell, else --<column> (nextflow.config), else null (the module default)
     // ---------------------------------------------------------------------------------------
-    def text = { value -> Utils.normalizeOptionalText(value) }
-    def setting = { Map row, String key ->
-        text(row[key]) ?: (params.containsKey(key) ? text(params[key]) : null)
-    }
-    def intSetting   = { Map row, String key -> Utils.parseOptionalInt(setting(row, key), key) }
-    def floatSetting = { Map row, String key -> Utils.parseOptionalFloat(setting(row, key), key) }
-    def boolSetting  = { Map row, String key ->
-        def value = setting(row, key)
-        value == null ? null : (value.toLowerCase() in ['true', '1', 'yes', 'y'])
-    }
+    def setting      = { Map row, String key -> Utils.setting(row, key, params) }
+    def intSetting   = { Map row, String key -> Utils.intSetting(row, key, params) }
+    def floatSetting = { Map row, String key -> Utils.floatSetting(row, key, params) }
+    def boolSetting  = { Map row, String key -> Utils.boolSetting(row, key, params) }
     // An output column: an absolute path, or blank for the default path given here.
     def outputPath = { Map row, String column, String defaultPath ->
         Utils.resolveOutput(row, column, defaultPath, row.id)
     }
     // [meta, path, ...] -> [meta.id, path, ...], to join the outputs of the steps by sample.
     def byId = { ch -> ch.map { items -> [items[0].id] + items.subList(1, items.size()) } }
-    def noImageSentinel = file("${workflow.projectDir.getParent().getParent()}/assets/NO_FILE")
+    def noImageSentinel = file("${moduleDir}/../../assets/NO_FILE")
 
     // ---------------------------------------------------------------------------------------
-    // Input CSV: one row per dataset
+    // 1. Input CSV, one dataset per row: converted to OME-Zarr, or a remote OME-Zarr read in place
     // ---------------------------------------------------------------------------------------
-    def rowIndex = new java.util.concurrent.atomic.AtomicInteger(0)
-    ch_input = Channel
-        .fromPath(params.input_csv, checkIfExists: true)
-        .splitCsv(header: true)
-        .map { row ->
-            def index = rowIndex.getAndIncrement()
-            // A remote OME-Zarr (https://, s3://, gs://) is not converted: it is resampled, or segmented
-            // and measured, in place.
-            def remote = Utils.remoteInput(Utils.requireColumnValue(row, 'input'))
-            def input  = remote ?: file(row.input, checkIfExists: true)
-            def name   = remote ? Utils.remoteName(remote) : input.simpleName
-            def id     = text(row.dataset_id) ?: "${name}_${index + 1}".toString()
-            tuple(id, row + [id: id, remote_input: remote != null], input)
-        }
-    ch_rows = ch_input.map { id, row, input -> tuple(id, row) }
-    ch_split = ch_input.branch { id, row, input ->
-        remote: row.remote_input
-        local: true
-    }
-
-    // ---------------------------------------------------------------------------------------
-    // 1. Conversion to OME-Zarr
-    // ---------------------------------------------------------------------------------------
-    def conversionColumns = ['microscope', 'scene_index', 'channel_names', 'channel_colors', 'chunk_size',
-                             'max_size(MB)', 'zarr_format', 'num_levels', 'downscale_factor', 'subset',
-                             'shards', 'shard_target_mb', 'shard_exclude_axes', 'num_workers', 'drop_singleton']
-    def conversionMeta = { Map row ->
-        [id: row.id, zarr_output: outputPath(row, 'output', "${row.id}.ome.zarr")] +
-            conversionColumns.collectEntries { key -> [(key): setting(row, key)] }.findAll { key, value -> value != null }
-    }
-
-    ZARRSMITH_CONVERSION(ch_split.local.map { id, row, input -> tuple(conversionMeta(row), input) })
+    PREPARE_IMAGES(Channel.fromPath(params.input_csv, checkIfExists: true))
+    ch_rows = PREPARE_IMAGES.out.rows
 
     // ---------------------------------------------------------------------------------------
     // 2. Resampling to a new pixel size (only rows with a pixel_size, or --pixel_size)
@@ -86,9 +50,7 @@ workflow {
         ]
     }
 
-    // the converted images, and the remote ones by address
-    ch_to_resample = byId(ZARRSMITH_CONVERSION.out.zarr)
-        .mix(ch_split.remote.map { id, row, input -> tuple(id, input) })
+    ch_to_resample = PREPARE_IMAGES.out.images
         .join(ch_rows)
         .branch { id, zarr, row ->
             resample: setting(row, 'pixel_size')

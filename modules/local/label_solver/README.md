@@ -14,3 +14,5 @@ Concatenates the local graphs of all tiles of one source image and solves a sing
 | Name | Type | Description |
 | --- | --- | --- |
 | `global_mapping` | `tuple(meta, json)` | Global label mapping (`*.json`, `{"offset id": new_id}`) |
+
+**Script:** `label_solver.py (with label_matching.py)` is in the image `ghcr.io/embl-mif/multicut_stitching:0.9.0`; its one copy is in [containers/multicut_stitching](../../../containers/multicut_stitching), with its tests in [tests/stitching](../../../tests/stitching).

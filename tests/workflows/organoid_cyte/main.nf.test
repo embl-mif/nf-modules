@@ -1,0 +1,41 @@
+// organoid_cyte with every process stubbed: a local input is converted, a remote OME-Zarr is not, and
+// both are segmented and measured (the remote one by its address, never staged).
+nextflow_pipeline {
+
+    name "organoid_cyte"
+    script "workflows/organoid_cyte/main.nf"
+    tag "workflows"
+    tag "organoid_cyte"
+    // workflow tests do not get nf-test.config's libDir: lib/ given here, from the repository root
+    options "-stub -lib ${new File('lib').absolutePath}"
+
+    test("a local dataset and a remote OME-Zarr") {
+        when {
+            params {
+                outdir     = "$outputDir"
+                stub_tiles = 2
+                input_csv  = "$outputDir/input.csv"
+                new File("$outputDir").mkdirs()
+                new File(input_csv).text = """\
+                    dataset_id,input,timepoints_per_job
+                    local,${baseDir}/tests/data/image.ome.zarr,
+                    remote,https://example.org/bucket/remote.ome.zarr,2
+                    """.stripIndent()
+            }
+        }
+        then {
+            def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains("${step} ") } }
+            assert workflow.success
+            assert tasks('ZARRSMITH_CONVERSION').size() == 1                    // the local dataset only
+            assert tasks('ZARRSMITH_CONVERSION')[0].name.contains('(local)')
+            assert tasks('TILE_CONSTRUCTOR').size() == 2
+            assert tasks('CELLPOSE_SAM_ZARR_MIF').size() == 4
+            assert tasks('ORGANOIDCYTE_FEATURE_EXTRACTION').size() == 2
+
+            def features = { id -> path("$outputDir/measurements/${id}_features.csv").readLines()[1].split(',') }
+            assert features('remote')[1] == 'https://example.org/bucket/remote.ome.zarr'  // read in place
+            assert features('local')[1] == 'local.ome.zarr'                              // the converted image
+            assert path("$outputDir/masks/remote_merged_mask.ome.zarr").exists()
+        }
+    }
+}

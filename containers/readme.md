@@ -25,3 +25,15 @@ To build and test an image locally:
 docker build -t CONTAINER-NAME:test containers/CONTAINER-NAME
 docker run --rm -it CONTAINER-NAME:test python
 ```
+
+## Images of a ZarrSmith commit
+
+`cellpose_zarr` and `ilastik_zarrsmith` install the ZarrSmith release named in their Dockerfile. To
+test a ZarrSmith commit before it is released, run `Build containers` by hand with `zarrsmith_ref`
+set to the commit: it builds the images that have `ARG ZARRSMITH_REF` with that commit and pushes
+them as `ghcr.io/embl-mif/<name>:zs-sha-<commit>` (never `:latest`). The workflows use them with
+`--zarrsmith_commit <commit>` (see the main README). To build one locally:
+
+```bash
+docker build --build-arg ZARRSMITH_REF=<commit> -t cellpose_zarr:zs-sha-<commit> containers/cellpose_zarr
+```

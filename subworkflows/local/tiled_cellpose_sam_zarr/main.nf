@@ -31,7 +31,7 @@ workflow TILED_CELLPOSE_SAM_ZARR {
 
     ch_versions = Channel.empty()
 
-    def repoRootDir = workflow.projectDir.getParent().getParent()
+    def repoRootDir = moduleDir.parent.parent.parent  // subworkflows/local/<name> -> the repository
     def noNeighborZarr  = file("${repoRootDir}/assets/NO_FILE")
     def noImageSentinel = file("${repoRootDir}/assets/NO_FILE")
     def noMapping       = file("${repoRootDir}/assets/NO_FILE")

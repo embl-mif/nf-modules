@@ -46,4 +46,12 @@ process ZARRSMITH_PYRAMID {
         zarrsmith: \$(python -c 'from importlib.metadata import version; print(version("zarrsmith"))' 2>/dev/null || echo "unknown")
     END_VERSIONS
     """
+
+    stub:
+    """
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        zarrsmith: "stub"
+    END_VERSIONS
+    """
 }

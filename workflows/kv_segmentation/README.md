@@ -138,7 +138,7 @@ The same columns exist for both segmentations. Each one starts with `nuclei_` or
 | `halo` | Context read around each tile | the tile planner's |
 | `max_tile_voxels` | Most voxels one tile may read, halo included | 300 M |
 
-`--label_offset_step` (100000) and `--multicut_beta` (0.5) are parameters for the whole run;
+`--label_offset_step` (1000000) and `--multicut_beta` (0.5) are parameters for the whole run;
 see [organoid_cyte](../organoid_cyte/README.md).
 
 ### Border objects
@@ -189,7 +189,7 @@ settings. Check a few datasets in napari before relying on them.
 | `--input_csv` | required | Input CSV |
 | `--outdir` | `results` | Base directory of the outputs left blank in the CSV |
 | `--cellpose_model_path` | none | Cellpose model file. Default: Cellpose-SAM, downloaded by each task. |
-| `--label_offset_step` | `100000` | Label offset between tiles: larger than the most objects of a tile |
+| `--label_offset_step` | `1000000` | Label-ID offset between tiles while stitching (one default for every workflow, in `conf/modules.config`). Must exceed the largest label Cellpose gives one tile; LOCAL_LABEL_MATCHER stops if a tile has more. The final labels are numbered 1..N, so it does not show in the output. |
 | `--multicut_beta` | `0.5` | Merging of the objects cut by a tile edge |
 | `--<column>` | see `nextflow.config` | Default of any setting column |
 

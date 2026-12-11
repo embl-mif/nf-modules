@@ -60,13 +60,23 @@ print(md["size"][0][axes.index("t")] if "t" in axes else 0)' ${shellQuote(image)
     """
 
     stub:
+    // For tests: params.stub_tiles tiles in a row along x, each with its right neighbour (default 1),
+    // and params.stub_size_t timepoints (default 0: no t axis).
     def image = image_uri ?: local_image
     def output_csv = "${meta.id}_tiles.csv"
+    def nTiles = (params.get('stub_tiles') ?: 1) as int
+    def sizeT = (params.get('stub_size_t') ?: 0) as int
+    def header = 'dataset_id,source_dataset_id,tile_id,tile_index,input_uri,x_min,x_max,y_min,y_max,z_min,z_max,' +
+        'resolution_level,tile_overlap_x,tile_overlap_y,tile_overlap_z,tile_size_x,tile_size_y,tile_size_z,' +
+        'right_dataset_id,right_tile_index,bottom_dataset_id,bottom_tile_index,behind_dataset_id,behind_tile_index'
+    def rows = (1..nTiles).collect { i ->
+        def tile = String.format('tile_%06d', i)
+        def right = i < nTiles ? ["${meta.id}__${String.format('tile_%06d', i + 1)}", i + 1] : ['', '']
+        "${meta.id}__${tile},${meta.id},${tile},${i},${image},${(i - 1) * 8},${i * 8 + 2},0,8,,,0,2,2,,8,8,," +
+            "${right[0]},${right[1]},,,,"
+    }
     """
-    cat > ${output_csv} <<-END_TILE_CSV
-    dataset_id,source_dataset_id,tile_id,tile_index,input_uri,x_min,x_max,y_min,y_max,z_min,z_max,resolution_level,tile_overlap_x,tile_overlap_y,tile_overlap_z,tile_size_x,tile_size_y,tile_size_z
-    ${meta.id}__tile_000001,${meta.id},tile_000001,1,${image},0,1,0,1,,,0,0,0,,1,1,
-    END_TILE_CSV
-    SIZE_T=0
+    printf '%s\\n' ${Utils.shellQuote(header)} ${rows.collect { Utils.shellQuote(it) }.join(' ')} > ${output_csv}
+    SIZE_T=${sizeT}
     """
 }

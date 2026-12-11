@@ -10,7 +10,7 @@ workflow ULTRACK_ZARR_PIPELINE {
 
     main:
     ch_versions = Channel.empty()
-    def repoRootDir = workflow.projectDir.getParent().getParent()
+    def repoRootDir = moduleDir.parent.parent.parent  // subworkflows/local/<name> -> the repository
 
     def noRawImageSentinel = file("${repoRootDir}/assets/NO_RAW_IMAGE")
     def noProbZarrSentinel = file("${repoRootDir}/assets/NO_PROB_ZARR")

@@ -283,7 +283,7 @@ Set on the command line (`--<name>`) or in `nextflow.config`; they apply to the 
 | `--input_csv` | required | The input CSV. |
 | `--outdir` | `results` (launch directory) | Directory of the merged tables (the per-sample outputs go to their CSV column, or to the work directory). |
 | `--cellpose_model_path` | Cellpose-SAM built-in | Cellpose model; the template uses `/g/mif-hd/shared/cellpose_models/cpsam`. |
-| `--label_offset_step` | `100000` | Label offset between tiles in the tiled merge; larger than the nuclei of one tile. |
+| `--label_offset_step` | `1000000` | Label-ID offset between tiles while stitching (one default for every workflow, in `conf/modules.config`). Must exceed the largest label Cellpose gives one tile; LOCAL_LABEL_MATCHER stops if a tile has more. The final labels are numbered 1..N, so it does not show in the output. |
 | `--multicut_beta` | `0.5` | Edge-cut trade-off of the label solver that merges nuclei split between tiles. |
 | `--timepoints_per_job` | `5` | Time-lapses: timepoints segmented by one Cellpose job (per tile) and fused by one ZarrSmith job. Images with one timepoint are one job per tile, as before. |
 | `--fuse_shares` | `1` | Jobs that fuse the label tiles of one image (or batch of timepoints), each writing a share of level 0. |

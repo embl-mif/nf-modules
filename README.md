@@ -347,7 +347,7 @@ usually do, and use:
 
 | When | Software |
 | --- | --- |
-| a container engine is enabled (Apptainer, as in `conf/embl_hd.config`) | `ghcr.io/embl-mif/zarrsmith:0.7.1` (ZarrSmith's Dockerfile), and `ghcr.io/embl-mif/cellpose_zarr:4.1.1-zs0.7.1` (`containers/cellpose_zarr`) for Cellpose |
+| a container engine is enabled (Apptainer, as in `conf/embl_hd.config`) | `ghcr.io/embl-mif/zarrsmith:0.7.1` (ZarrSmith's Dockerfile), and `ghcr.io/embl-mif/cellpose_zarr:4.1.1-zs0.7.1-1` (`containers/cellpose_zarr`) for Cellpose |
 | no container engine | the module's `environment.yml` (ZarrSmith 0.7.1), built by Nextflow; needs `module load Miniforge3` |
 
 Their conda environment is left out when a container engine runs: conda stays enabled on the
@@ -362,9 +362,23 @@ core only, without the microscope readers it needs. The image names are set in
 conda environment (tapenade 1.0.2 and the ZarrSmith 0.7.1 core, one environment shared by all three):
 there is no image with tapenade.
 
-`ILASTIK_ZARR` always runs in `ghcr.io/embl-mif/ilastik_zarrsmith:1.4.2-zs0.7.1` (`containers/ilastik_zarrsmith`):
+`ILASTIK_ZARR` always runs in `ghcr.io/embl-mif/ilastik_zarrsmith:1.4.2-zs0.7.1-1` (`containers/ilastik_zarrsmith`):
 ilastik 1.4.2 classifies the tiles, which ZarrSmith reads and writes, so the raw image can be any
 OME-Zarr (NGFF 0.4 or 0.5, zarr v2 or v3).
+
+### Testing a ZarrSmith commit
+
+To run the workflows with a ZarrSmith commit that is not released yet (e.g. one you just pushed):
+
+1. In the zarrsmith repository, run the `Build and Publish Docker Image` action by hand on the
+   commit's branch: it publishes `ghcr.io/embl-mif/zarrsmith:sha-<commit>`.
+2. Here, run the `Build containers` action by hand with `zarrsmith_ref` = the commit: it publishes
+   `cellpose_zarr` and `ilastik_zarrsmith` with that commit, tagged `zs-sha-<commit>`.
+3. Run any workflow with `--zarrsmith_commit <commit>`: every ZarrSmith image switches to that commit
+   ([conf/modules.config](conf/modules.config)). The tags never move, so a run is reproducible.
+
+The conda environments (`ZARRSMITH_CONVERSION`, the tapenade modules, runs without a container
+engine) keep the release.
 
 ## Repository layout
 
@@ -375,12 +389,13 @@ nf-modules/
 ├── cluster.md             HPC cluster access
 ├── github.md              GitHub SSH key and cloning
 ├── workflows/             runnable pipelines: main.nf, nextflow.config, README.md, template_run.sh
-├── subworkflows/local/    reusable groups of steps (tiled Cellpose-SAM, ilastik, Ultrack)
+├── subworkflows/local/    reusable groups of steps (input CSV to images, tiled Cellpose-SAM, ilastik, Ultrack)
 ├── modules/local/         single steps (one process each), each with a README describing inputs/outputs
 ├── conf/                  shared resource and cluster configuration
 ├── lib/Utils.groovy       CSV parsing and path helpers shared by all workflows (passed with -lib)
 ├── assets/                empty placeholder files for optional inputs (don't delete), and the ba-training run template
-└── containers/            Docker images built for the workflows
+├── containers/            Docker images built for the workflows
+└── tests/                 nf-test stub tests of the subworkflows and workflows, and the stitching tests (tests/README.md)
 ```
 
 ### Containers
@@ -402,9 +417,11 @@ See [containers/readme.md](containers/readme.md) to add or update a container.
    block (copy an existing one).
 2. Reuse modules from `modules/local/` and subworkflows from
    `subworkflows/local/`. Add a new module with its own `README.md` if needed.
-3. Parse the CSV with the helpers in `lib/Utils.groovy` (e.g.
-   `Utils.resolveOutput` for output columns) so the conventions above hold.
-4. Add a `README.md` (CSV columns, parameters, how to run) and a
+3. Read the CSV with `PREPARE_IMAGES` (subworkflows/local/prepare_images: conversion, remote
+   OME-Zarr read in place) and the helpers in `lib/Utils.groovy` (`Utils.setting` for a row's
+   settings, `Utils.resolveOutput` for output columns) so the conventions above hold.
+4. Add an nf-test stub test under `tests/workflows/<name>/` (see [tests/README.md](tests/README.md)).
+5. Add a `README.md` (CSV columns, parameters, how to run) and a
    `template_run.sh`, and add the workflow to the tables in this README.
 
 ## Help

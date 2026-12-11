@@ -390,6 +390,22 @@ def _present_labels(seg: np.ndarray, background: int = 0) -> np.ndarray:
     return np.flatnonzero(present)
 
 
+def check_offset_step(labels: np.ndarray, step: int, name: str = "the tile") -> None:
+    """Refuse a tile whose largest label reaches the offset step: its ids would run into the next
+    tile's (tile_index * step + label), and objects of different tiles would be merged.
+
+    `labels` are the tile's own non-background ids, sorted (`_present_labels`).
+    """
+    if step < 1:
+        raise ValueError(f"--label-offset-step must be at least 1, got {step}.")
+    if labels.size and int(labels[-1]) >= step:
+        raise ValueError(
+            f"{name}: its largest label is {int(labels[-1])}, not below the label offset step {step}: "
+            f"ids of neighbouring tiles would overlap. Raise --label_offset_step above {int(labels[-1])}, "
+            f"or use smaller tiles."
+        )
+
+
 def relabel_segmentation(
     seg: np.ndarray,
     label_mapping: dict[int, int],
@@ -603,7 +619,9 @@ def match_timepoint(args, t_index: int, output: str) -> None:
 
     self_offset = args.tile_index * args.label_offset_step
     # every node of this tile, for LABEL_SOLVER's 1..N numbering (also the ones without edges)
-    nodes = _present_labels(self_seg, args.background).astype(np.uint64) + np.uint64(self_offset)
+    present = _present_labels(self_seg, args.background)
+    check_offset_step(present, args.label_offset_step, args.self_path)
+    nodes = present.astype(np.uint64) + np.uint64(self_offset)
     self_seg = _offset_labels(self_seg, self_offset, args.background)
 
     neighbor_args = {

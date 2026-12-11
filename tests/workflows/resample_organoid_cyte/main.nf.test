@@ -1,0 +1,40 @@
+// resample_organoid_cyte with every process stubbed: rows with a pixel_size are resampled (a remote
+// OME-Zarr too, read in place), the others are segmented and measured as they are.
+nextflow_pipeline {
+
+    name "resample_organoid_cyte"
+    script "workflows/resample_organoid_cyte/main.nf"
+    tag "workflows"
+    tag "resample_organoid_cyte"
+    // workflow tests do not get nf-test.config's libDir: lib/ given here, from the repository root
+    options "-stub -lib ${new File('lib').absolutePath}"
+
+    test("local and remote datasets, resampled or as they are") {
+        when {
+            params {
+                outdir     = "$outputDir"
+                stub_tiles = 1
+                input_csv  = "$outputDir/input.csv"
+                new File("$outputDir").mkdirs()
+                new File(input_csv).text = """\
+                    dataset_id,input,pixel_size
+                    local,${baseDir}/tests/data/image.ome.zarr,1.5
+                    remote,https://example.org/bucket/remote.ome.zarr,
+                    remote_resampled,s3://bucket/other.ome.zarr,2
+                    """.stripIndent()
+            }
+        }
+        then {
+            def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains("${step} ") } }
+            assert workflow.success
+            assert tasks('ZARRSMITH_CONVERSION').size() == 1                    // the local dataset only
+            assert tasks('ZARRSMITH_RESAMPLE').size() == 2
+            assert tasks('ORGANOIDCYTE_FEATURE_EXTRACTION').size() == 3
+
+            def measured = { id -> path("$outputDir/measurements/${id}_features.csv").readLines()[1].split(',')[1] }
+            assert measured('local') == 'local_resampled.ome.zarr'
+            assert measured('remote') == 'https://example.org/bucket/remote.ome.zarr'  // read in place
+            assert measured('remote_resampled') == 'remote_resampled_resampled.ome.zarr'
+        }
+    }
+}

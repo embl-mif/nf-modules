@@ -11,4 +11,4 @@ dependencies:
       # ZarrSmith module except ZARRSMITH_CONVERSION has this same file, so Nextflow builds one
       # environment for all of them. The same release as the image ghcr.io/embl-mif/zarrsmith:0.7.1
       # (see params.zarrsmith_software in conf/modules.config).
-      - zarrsmith==0.7.1
+      - zarrsmith[remote]==0.7.1   # remote: gs://, as the images

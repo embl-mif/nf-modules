@@ -1,0 +1,43 @@
+name: Tests
+
+# The tests of tests/README.md, on every pull request and push to main:
+# - nf-test: the subworkflows and workflows with every process stubbed (no data, containers or GPUs);
+# - stitching: the scripts of LOCAL_LABEL_MATCHER and LABEL_SOLVER, in the multicut_stitching image
+#   built from this commit's containers/multicut_stitching (not the published one).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  nf-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}   # a login shell, so that the conda environment is active
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          environment-file: tests/environment.yml
+          activate-environment: nf-test
+
+      - name: nf-test
+        run: nf-test test --ci
+
+  stitching:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the multicut_stitching image
+        run: docker build -t multicut_stitching:test containers/multicut_stitching
+
+      - name: Stitching tests
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/repo:ro -w /tmp multicut_stitching:test \
+              python /repo/tests/stitching/test_label_stitching.py

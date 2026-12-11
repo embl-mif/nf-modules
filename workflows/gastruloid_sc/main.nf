@@ -232,7 +232,7 @@ workflow {
 
     TILED_CELLPOSE_SAM_ZARR(
         ch_enhanced.join(ch_rows).map { id, enhanced, row -> tuple(cellposeMeta(row, enhanced), enhanced) },
-        params.label_offset_step ?: 100000,
+        params.label_offset_step,
         params.multicut_beta ?: 0.5,
     )
 
