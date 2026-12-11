@@ -4,6 +4,7 @@ channels:
   - nodefaults
 dependencies:
   - python=3.12
+  - git   # for pip to install ZarrSmith from a commit (scripts/pin_zarrsmith.py)
   - pip
   - pip:
       # PyTorch built for CUDA 12.8: the oldest build that runs on every GPU of the cluster,
@@ -14,7 +15,7 @@ dependencies:
       - zarr==3.1.6
       # ZarrSmith 0.7.1 from PyPI (the core): read_region, label writing, infer_downscale_factors.
       # The same release as the ZarrSmith modules' environment.
-      - zarrsmith[remote]==0.7.1   # remote: gs://, as the images
+      - zarrsmith[remote] @ git+https://github.com/embl-mif/zarrsmith.git@c1f43c1da0b1c61392abd23cfd8ce2d5e6a0f93c   # commit c1f43c1, not a release
       - aiohttp>=3.9,<4
       - requests>=2.32,<3
       - cellpose==4.1.1

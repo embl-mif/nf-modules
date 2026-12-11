@@ -377,8 +377,18 @@ To run the workflows with a ZarrSmith commit that is not released yet (e.g. one 
 3. Run any workflow with `--zarrsmith_commit <commit>`: every ZarrSmith image switches to that commit
    ([conf/modules.config](conf/modules.config)). The tags never move, so a run is reproducible.
 
-The conda environments (`ZARRSMITH_CONVERSION`, the tapenade modules, runs without a container
-engine) keep the release.
+The conda environments (`ZARRSMITH_CONVERSION`, the tapenade modules, runs with `-profile conda`)
+are switched with a script, which needs no image builds:
+
+```bash
+python scripts/pin_zarrsmith.py <commit>          # every environment.yml installs that commit
+python scripts/pin_zarrsmith.py --show            # what each environment installs now
+python scripts/pin_zarrsmith.py --release 0.7.1   # back to a release before merging
+```
+
+The commit must be pushed: pip installs it from GitHub (`zarrsmith @ git+https://…@<commit>`), and the
+script adds `git` to the environments for that. A short commit is expanded with the zarrsmith clone
+next to this repository. Nextflow builds new environments when the files change.
 
 ## Repository layout
 
@@ -392,6 +402,7 @@ nf-modules/
 ├── subworkflows/local/    reusable groups of steps (input CSV to images, tiled Cellpose-SAM, ilastik, Ultrack)
 ├── modules/local/         single steps (one process each), each with a README describing inputs/outputs
 ├── conf/                  shared resource and cluster configuration
+├── scripts/               pin_zarrsmith.py: the ZarrSmith commit or release of the conda environments
 ├── lib/Utils.groovy       CSV parsing and path helpers shared by all workflows (passed with -lib)
 ├── assets/                empty placeholder files for optional inputs (don't delete), and the ba-training run template
 ├── containers/            Docker images built for the workflows

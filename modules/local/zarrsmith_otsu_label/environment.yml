@@ -4,6 +4,7 @@ channels:
   - nodefaults
 dependencies:
   - python=3.12
+  - git   # for pip to install ZarrSmith from a commit (scripts/pin_zarrsmith.py)
   - pip
   - pip:
       # ZarrSmith 0.7.1 from PyPI, the core: the commands on OME-Zarr data (allocate, pyramid,
@@ -11,4 +12,4 @@ dependencies:
       # ZarrSmith module except ZARRSMITH_CONVERSION has this same file, so Nextflow builds one
       # environment for all of them. The same release as the image ghcr.io/embl-mif/zarrsmith:0.7.1
       # (see params.zarrsmith_software in conf/modules.config).
-      - zarrsmith[remote]==0.7.1   # remote: gs://, as the images
+      - zarrsmith[remote] @ git+https://github.com/embl-mif/zarrsmith.git@c1f43c1da0b1c61392abd23cfd8ce2d5e6a0f93c   # commit c1f43c1, not a release

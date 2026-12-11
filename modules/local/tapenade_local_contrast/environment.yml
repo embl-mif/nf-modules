@@ -5,6 +5,7 @@ channels:
 dependencies:
   # tapenade needs Python >= 3.10 at runtime (it uses `int | float`), although it declares >= 3.9.
   - python=3.12
+  - git   # for pip to install ZarrSmith from a commit (scripts/pin_zarrsmith.py)
   - pip
   - pip:
       # tapenade 1.0.2 from PyPI, for `tapenade.preprocessing` (compute_mask,
@@ -17,4 +18,4 @@ dependencies:
       - ensure==1.0.4
       # ZarrSmith 0.7.1, the core, reads the images and writes the OME-Zarr outputs: the same
       # release as the other ZarrSmith modules.
-      - zarrsmith[remote]==0.7.1   # remote: gs://, as the images
+      - zarrsmith[remote] @ git+https://github.com/embl-mif/zarrsmith.git@c1f43c1da0b1c61392abd23cfd8ce2d5e6a0f93c   # commit c1f43c1, not a release

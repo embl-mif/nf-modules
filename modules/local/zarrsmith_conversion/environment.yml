@@ -4,9 +4,10 @@ channels:
   - nodefaults
 dependencies:
   - python=3.12
+  - git   # for pip to install ZarrSmith from a commit (scripts/pin_zarrsmith.py)
   - pip
   - pip:
       # ZarrSmith 0.7.1 from PyPI with the microscope readers (zarrsmith[readers]: Zeiss, Evident,
       # Opera, Viventis, Scape, Luxendo), for `zarrsmith convert`. The other ZarrSmith modules share
       # an environment with the core only, of the same release.
-      - zarrsmith[readers]==0.7.1
+      - zarrsmith[readers] @ git+https://github.com/embl-mif/zarrsmith.git@c1f43c1da0b1c61392abd23cfd8ce2d5e6a0f93c   # commit c1f43c1, not a release
