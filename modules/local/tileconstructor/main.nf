@@ -7,8 +7,8 @@ process TILE_CONSTRUCTOR {
     // environment in environment.yml. Conda is left out under a container engine: Nextflow would
     // otherwise build and activate the environment as well, since conda stays enabled for the
     // conda-only modules (ZARRSMITH_CONVERSION).
-    container params.zarrsmith_container
-    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
+    container (params.zarrsmith_conda ? null : params.zarrsmith_container)
+    conda     ((workflow.containerEngine && !params.zarrsmith_conda) ? null : "${moduleDir}/environment.yml")
 
     input:
     tuple val(meta), path(local_image), val(image_uri)

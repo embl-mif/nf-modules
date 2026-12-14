@@ -377,8 +377,7 @@ To run the workflows with a ZarrSmith commit that is not released yet (e.g. one 
 3. Run any workflow with `--zarrsmith_commit <commit>`: every ZarrSmith image switches to that commit
    ([conf/modules.config](conf/modules.config)). The tags never move, so a run is reproducible.
 
-The conda environments (`ZARRSMITH_CONVERSION`, the tapenade modules, runs with `-profile conda`)
-are switched with a script, which needs no image builds:
+The conda environments are switched with a script, which needs no image builds:
 
 ```bash
 python scripts/pin_zarrsmith.py <commit>          # every environment.yml installs that commit
@@ -389,6 +388,11 @@ python scripts/pin_zarrsmith.py --release 0.7.1   # back to a release before mer
 The commit must be pushed: pip installs it from GitHub (`zarrsmith @ git+https://…@<commit>`), and the
 script adds `git` to the environments for that. A short commit is expanded with the zarrsmith clone
 next to this repository. Nextflow builds new environments when the files change.
+
+The conda-only modules (`ZARRSMITH_CONVERSION`, the tapenade modules) always use these environments.
+The other ZarrSmith modules, `TILE_CONSTRUCTOR` and `CELLPOSE_SAM_ZARR_MIF` use their image when
+Apptainer is enabled (on the cluster and on ba-training); add `--zarrsmith_conda` to run them in their
+conda environment instead. Label stitching, ilastik and Ultrack keep their images.
 
 ## Repository layout
 

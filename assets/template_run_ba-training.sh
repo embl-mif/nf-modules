@@ -34,6 +34,8 @@ export MDL="/g/mif/common/shared/cp_models/cpsam"  # Cellpose-SAM weights, the b
 #   feature_extraction:  --default_outdir "$RUN_DIR/results"
 #   ilastik_simple/tile: --ilastik_project /path/to/project.ilp
 #   ultrack:             --ultrack_config /path/to/config.toml
+# To test the ZarrSmith commit pinned in the conda environments (scripts/pin_zarrsmith.py) without
+# building images, add --zarrsmith_conda: the ZarrSmith and Cellpose steps then run in conda.
 EXTRA_ARGS=(
 )
 

@@ -65,8 +65,8 @@ process CELLPOSE_SAM_ZARR_MIF {
     // Cellpose-SAM 4.1.1, PyTorch 2.8 (CUDA 12.8) and ZarrSmith 0.7.1: the image
     // params.cellpose_zarr_container (built from containers/cellpose_zarr) when a container engine is
     // enabled, otherwise the conda environment in environment.yml (the same packages).
-    container params.cellpose_zarr_container
-    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
+    container (params.zarrsmith_conda ? null : params.cellpose_zarr_container)
+    conda     ((workflow.containerEngine && !params.zarrsmith_conda) ? null : "${moduleDir}/environment.yml")
 
     input:
     tuple val(meta), path(local_image), val(image_uri)

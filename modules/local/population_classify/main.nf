@@ -5,8 +5,8 @@ process POPULATION_CLASSIFY {
     // (conf/modules.config) when a container engine is enabled (Apptainer on the EMBL cluster),
     // otherwise the conda environment in environment.yml, the same file as the other ZarrSmith
     // modules. Conda is left out under a container engine (see ZARRSMITH_RESAMPLE).
-    container params.zarrsmith_container
-    conda     (workflow.containerEngine ? null : "${moduleDir}/environment.yml")
+    container (params.zarrsmith_conda ? null : params.zarrsmith_container)
+    conda     ((workflow.containerEngine && !params.zarrsmith_conda) ? null : "${moduleDir}/environment.yml")
 
     input:
     // features_csv: per-cell features (ZARRSMITH_FEATURE_EXTRACTION, usually through ZARRSMITH_FILTER).
