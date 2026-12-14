@@ -1,0 +1,45 @@
+name: "zarrsmith_fuse"
+description: "Fuse the raw tiles of one mosaic (Luxendo, Opera, Zeiss or a folder of OME-Zarr stores) into one OME-Zarr image, 3D or a 2D projection, with zarrsmith fuse."
+keywords:
+  - zarr
+  - ome-zarr
+  - mosaic
+  - stitching
+  - fusion
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information and one row of a zarrsmith fuse --batch CSV
+        (same column names, see README.md).
+        e.g. [ id:'sample1', zarr_output:'/path/to/sample1.ome.zarr', microscope:'luxendo', downsample:'4 8 8', num_levels:'3' ]
+  - input_dataset:
+      type: directory
+      description: "The mosaic: acquisition folder (Luxendo), Harmony export (Opera), .czi file (Zeiss) or folder of OME-Zarr stores."
+output:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information.
+  - zarr:
+      type: directory
+      description: "Fused OME-Zarr image."
+      pattern: "*.zarr"
+  - transforms:
+      type: file
+      description: "Position of every tile (<output name>.transforms.json), written by zarrsmith next to the output."
+      pattern: "*.transforms.json"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "grinic"

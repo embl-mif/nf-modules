@@ -1,0 +1,56 @@
+name: "zarrsmith_fuse_labels"
+description: "Merge the label tiles of one tiled segmentation into one OME-Zarr label image with zarrsmith fuse-labels: per-tile label offsets, then the global mapping of LABEL_SOLVER, no blending."
+keywords:
+  - zarr
+  - ome-zarr
+  - labels
+  - segmentation
+  - tiling
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information and the fusion settings (see README.md).
+        label_offset_step is required.
+        e.g. [ id:'sample1', label_offset_step:1000000, resolution_level:1 ]
+  - tile_labels:
+      type: directory
+      description: "Label OME-Zarr stores of every tile, staged in tiles/."
+      pattern: "*.zarr"
+  - tiles_csv:
+      type: file
+      description: "<id>_tiles_and_segmentations.csv: tile_index and segmented_tile_path of every tile."
+      pattern: "*.csv"
+  - global_mapping:
+      type: file
+      description: "Global label mapping of LABEL_SOLVER."
+      pattern: "*.json"
+  - local_image:
+      type: directory
+      description: "Source OME-Zarr image, for the pyramid levels, or a NO_* sentinel when the image is given by URI."
+  - image_uri:
+      type: string
+      description: "Source image URI, or empty."
+output:
+  - meta:
+      type: map
+      description: |
+        Groovy Map containing sample information.
+  - zarr:
+      type: directory
+      description: "Merged OME-Zarr label image."
+      pattern: "*.zarr"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "grinic"
