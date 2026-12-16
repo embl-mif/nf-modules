@@ -26,8 +26,8 @@ The labels and features of every object, and the filtered ones, are both saved: 
 | --- | --- | --- |
 | 1 | Convert the input to OME-Zarr, with a pyramid | `CONVERSION` |
 | 2 | Resample to `pixel_size`, keeping the pyramid | `RESAMPLE` as `RESAMPLE_IMAGE` |
-| 3a | Tiled Cellpose-SAM on the nuclei channel (DAPI) | `TILED_CELLPOSE_SAM_ZARR` as `TILED_NUCLEI` |
-| 3b | Tiled Cellpose-SAM on the cells channel (phalloidin) | `TILED_CELLPOSE_SAM_ZARR` as `TILED_CELLS` |
+| 3a | Tiled Cellpose-SAM on the nuclei channel (DAPI) | `CELLPOSE_SAM_SEGMENTATION` as `TILED_NUCLEI` |
+| 3b | Tiled Cellpose-SAM on the cells channel (phalloidin) | `CELLPOSE_SAM_SEGMENTATION` as `TILED_CELLS` |
 | 4a | Nuclei labels to `pixel_size` | `RESAMPLE` as `RESAMPLE_NUCLEI_LABELS` |
 | 4b | Cell labels to `pixel_size` | `RESAMPLE` as `RESAMPLE_CELLS_LABELS` |
 | 4c | Rebuild the nuclei labels pyramid | `PYRAMID` as `PYRAMID_NUCLEI_LABELS` |
@@ -37,7 +37,7 @@ The labels and features of every object, and the filtered ones, are both saved: 
 | 6a | Drop the nuclei touching the image border | `FILTER` as `BORDER_NUCLEI` |
 | 6b | Drop the cells touching the image border | `FILTER` as `BORDER_CELLS` |
 
-`TILED_CELLPOSE_SAM_ZARR` plans the tiles (`TILE_CONSTRUCTOR`), runs Cellpose on each, merges the
+`CELLPOSE_SAM_SEGMENTATION` plans the tiles (`TILE_CONSTRUCTOR`), runs Cellpose on each, merges the
 objects cut by a tile edge (`LOCAL_LABEL_MATCHER`, `LABEL_SOLVER`) and fuses the tiles
 (`FUSE_LABELS`). A 40x confocal stack fits in one tile.
 

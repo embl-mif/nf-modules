@@ -1,13 +1,13 @@
-// TILED_CELLPOSE_SAM_ZARR with every process stubbed: how many jobs each step runs, and that each
+// CELLPOSE_SAM_SEGMENTATION with every process stubbed: how many jobs each step runs, and that each
 // step waits for the right group (the tiles of one image, or of one batch of timepoints). The tile
 // plan stub makes params.stub_tiles tiles in a row along x and gives params.stub_size_t timepoints.
 nextflow_workflow {
 
-    name "TILED_CELLPOSE_SAM_ZARR"
-    script "subworkflows/local/tiled_cellpose_sam_zarr/main.nf"
-    workflow "TILED_CELLPOSE_SAM_ZARR"
+    name "CELLPOSE_SAM_SEGMENTATION"
+    script "subworkflows/local/cellpose_sam_segmentation/main.nf"
+    workflow "CELLPOSE_SAM_SEGMENTATION"
     tag "subworkflows"
-    tag "tiled_cellpose_sam_zarr"
+    tag "cellpose_sam_segmentation"
     options "-stub"
 
     test("an image without a t axis: one job per tile, one solve, one fusion") {

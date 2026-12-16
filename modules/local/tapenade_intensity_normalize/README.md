@@ -102,7 +102,7 @@ include { TAPENADE_INTENSITY_NORMALIZE } from '../../modules/local/tapenade_inte
 normalize_in = ch_images
     .map { meta, image -> tuple(meta.id, meta, image) }
     .join(TAPENADE_MASK.out.zarr.map { meta, mask -> tuple(meta.id, mask) })
-    .join(TILED_CELLPOSE_SAM_ZARR.out.labels.map { meta, labels -> tuple(meta.id, labels) })
+    .join(CELLPOSE_SAM_SEGMENTATION.out.labels.map { meta, labels -> tuple(meta.id, labels) })
     .map { _id, meta, image, mask, labels ->
         tuple(meta + [zarr_output: meta.normalized_output,
                       normalize_wavelengths: '647;555;488;405', normalize_sigma: 20,

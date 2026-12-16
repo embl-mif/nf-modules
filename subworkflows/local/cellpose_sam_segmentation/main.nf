@@ -7,7 +7,9 @@ include { FUSE_LABELS as FUSE_LABELS_WRITE    } from '../../../modules/local/fus
 include { PYRAMID                                       } from '../../../modules/local/pyramid/main'
 
 /*
- * Segments images tile by tile with Cellpose-SAM and merges the tiles into one label OME-Zarr per image.
+ * Segments images with Cellpose-SAM into one label OME-Zarr per image. Without tile sizes, an image that
+ * fits max_tile_voxels is one tile (the whole image); larger images, or ones given tile sizes, are tiled
+ * and the tiles merged.
  *
  * Images may be local paths or remote addresses (https://, s3://, gs://, given as Strings): ZarrSmith and
  * the Cellpose script read them in place (params.storage_options for an S3 endpoint or profile).
@@ -20,7 +22,7 @@ include { PYRAMID                                       } from '../../../modules
  * share of the regions, fuse_shares) writes level 0, then the pyramid is built once every job is done.
  * Each step waits only for the tiles (or batch) of its own image, not for the other images of the run.
  */
-workflow TILED_CELLPOSE_SAM_ZARR {
+workflow CELLPOSE_SAM_SEGMENTATION {
 
     take:
     ch_images

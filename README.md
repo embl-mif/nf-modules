@@ -62,7 +62,7 @@ override any parameter on the command line (`--<parameter> <value>`).
 | --- | --- |
 | Convert raw microscopy files to OME-Zarr only | [zarrsmith_convert](workflows/zarrsmith_convert/README.md) |
 | Convert and segment whole images with Cellpose-SAM | [conv_cellpose](workflows/conv_cellpose/README.md) |
-| Convert and segment images too large for one GPU, tile by tile, and merge labels across tiles | [tiled_cellpose_sam_zarr](subworkflows/local/tiled_cellpose_sam_zarr/main.nf) |
+| Convert and segment images too large for one GPU, tile by tile, and merge labels across tiles | [cellpose_sam_segmentation](subworkflows/local/cellpose_sam_segmentation/main.nf) |
 | Convert, make a 2D maximum-intensity projection (MIP) and segment the MIP | [conv_mip_cellpose](workflows/conv_mip_cellpose/README.md) |
 | Segment a MIP in two passes: seed segmentation, filter objects by size/shape, then a final segmentation guided by the filtered seeds | [conv_mip_cpsam_filt_mask_cpsam](workflows/conv_mip_cpsam_filt_mask_cpsam/README.md) |
 | Do the above and also measure endothelial cell morphology, edge-band intensities and cell-free area | [endo_morph](workflows/endo_morph/README.md) |
@@ -83,8 +83,8 @@ override any parameter on the command line (`--<parameter> <value>`).
 | `conv_mip_cellpose` | convert → MIP → Cellpose-SAM | OME-Zarr, MIP, labels | yes |
 | `conv_mip_cpsam_filt_mask_cpsam` | convert → MIP → seed Cellpose-SAM → measure → filter → clean channel → final Cellpose-SAM | OME-Zarr, MIP, seed and final labels, measurement CSVs | yes (2 runs) |
 | `endo_morph` | as above → edge bands and empty area → morphology and band intensities → merge | as above, plus per-cell and per-image CSVs | yes (2 runs) |
-| `organoid_cyte` | convert → tiled Cellpose-SAM → label OME-Zarr → features | OME-Zarr, labels, features CSV | yes |
-| `resample_organoid_cyte` | convert → resample → tiled Cellpose-SAM → label OME-Zarr → features | OME-Zarr, resampled OME-Zarr, labels, features CSV | yes |
+| `organoid_cyte` | convert → Cellpose-SAM → label OME-Zarr → features | OME-Zarr, labels, features CSV | yes |
+| `resample_organoid_cyte` | convert → resample → Cellpose-SAM → label OME-Zarr → features | OME-Zarr, resampled OME-Zarr, labels, features CSV | yes |
 | `feature_extraction` | measure labels against image | features CSV | no |
 | `gastruloid_sc` | convert → chromatic shift → resample → tissue mask → local contrast → tiled 3D Cellpose-SAM → intensity correction → features → size filter → populations; mask → medial-sheet shape; merge | OME-Zarrs, mask, labels, population tables and label images, shape CSV, merged tables | yes |
 | `ilastik_simple` | ilastik pixel classification | probability OME-Zarr | no |
@@ -216,7 +216,7 @@ Three subworkflows write one OME-Zarr image from many jobs, in the same three st
 
 | Subworkflow | Allocate | Parallel writes | Pyramid |
 | --- | --- | --- | --- |
-| [tiled_cellpose_sam_zarr](subworkflows/local/tiled_cellpose_sam_zarr/README.md) | `FUSE_LABELS_ALLOCATE` (`zarrsmith fuse-labels --allocate_only`: the grid of the tiles) | `FUSE_LABELS_WRITE`, per timeframe batch × share | `PYRAMID` |
+| [cellpose_sam_segmentation](subworkflows/local/cellpose_sam_segmentation/README.md) | `FUSE_LABELS_ALLOCATE` (`zarrsmith fuse-labels --allocate_only`: the grid of the tiles) | `FUSE_LABELS_WRITE`, per timeframe batch × share | `PYRAMID` |
 | `ilastik_zarr_pipeline` | `ALLOCATE` (`zarrsmith allocate`: the grid of the raw image) | `ILASTIK_ZARR`, per tile | `PYRAMID` |
 | `ultrack_zarr_pipeline` | `ALLOCATE` | `RUN_ULTRACK` | `PYRAMID` |
 
@@ -403,7 +403,7 @@ nf-modules/
 ├── cluster.md             HPC cluster access
 ├── github.md              GitHub SSH key and cloning
 ├── workflows/             runnable pipelines: main.nf, nextflow.config, README.md, template_run.sh
-├── subworkflows/local/    reusable groups of steps (input CSV to images, tiled Cellpose-SAM, ilastik, Ultrack)
+├── subworkflows/local/    reusable groups of steps (input CSV to images, Cellpose-SAM segmentation, ilastik, Ultrack)
 ├── modules/local/         single steps (one process each), each with a README describing inputs/outputs
 ├── conf/                  shared resource and cluster configuration
 ├── scripts/               pin_zarrsmith.py: the ZarrSmith commit or release of the conda environments

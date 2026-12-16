@@ -79,7 +79,7 @@ process CELLPOSE_SAM {
     def image = image_uri ?: local_image
     // pretrained_cellpose_model is always a staged, non-null Path (even the NO_MODEL_FILE
     // sentinel from assets/NO_MODEL_FILE when no custom model was requested -- see
-    // tiled_cellpose_sam_zarr subworkflow), so presence must be checked by name,
+    // cellpose_sam_segmentation subworkflow), so presence must be checked by name,
     // not truthiness (same pitfall documented in locallabelmatcher/main.nf). It's a
     // distinct filename from the local_image sentinel (assets/NO_FILE) on purpose --
     // two `path` inputs resolving to the same filename in one task otherwise trigger a

@@ -17,8 +17,8 @@ nf-test, from the repository root, with the tools in [environment.yml](environme
 conda env create -f tests/environment.yml     # once (or mamba)
 conda activate nf-test
 nf-test test                                  # every test
-nf-test test tests/subworkflows/tiled_cellpose_sam_zarr/main.nf.test   # one file
-nf-test test --tag tiled_cellpose_sam_zarr    # by tag
+nf-test test tests/subworkflows/cellpose_sam_segmentation/main.nf.test   # one file
+nf-test test --tag cellpose_sam_segmentation    # by tag
 ```
 
 The stitching tests, inside the image they test (built from this repository, so a change to the

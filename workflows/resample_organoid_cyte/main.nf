@@ -8,7 +8,7 @@ nextflow.enable.dsl = 2
 
 include { PREPARE_IMAGES                  } from '../../subworkflows/local/prepare_images/main'
 include { RESAMPLE              } from '../../modules/local/resample/main'
-include { TILED_CELLPOSE_SAM_ZARR         } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
+include { CELLPOSE_SAM_SEGMENTATION         } from '../../subworkflows/local/cellpose_sam_segmentation/main'
 include { ORGANOIDCYTE_FEATURE_EXTRACTION } from '../../modules/local/organoidcyte_feature_extraction/main'
 
 workflow {
@@ -104,18 +104,18 @@ workflow {
         ]
     }
 
-    TILED_CELLPOSE_SAM_ZARR(
+    CELLPOSE_SAM_SEGMENTATION(
         ch_images.join(ch_rows).map { id, image, row -> tuple(cellposeMeta(row), image) },
         params.label_offset_step,
         params.multicut_beta,
     )
 
     // The label path is the work-dir symlink; meta.zarr_output is where the store really lives.
-    TILED_CELLPOSE_SAM_ZARR.out.labels.view { meta, _labels ->
-        "[TILED_CELLPOSE_SAM_ZARR] ${meta.id}: final label OME-Zarr ready at ${meta.zarr_output}"
+    CELLPOSE_SAM_SEGMENTATION.out.labels.view { meta, _labels ->
+        "[CELLPOSE_SAM_SEGMENTATION] ${meta.id}: final label OME-Zarr ready at ${meta.zarr_output}"
     }
 
-    ch_labels = byId(TILED_CELLPOSE_SAM_ZARR.out.labels)
+    ch_labels = byId(CELLPOSE_SAM_SEGMENTATION.out.labels)
 
     // ---------------------------------------------------------------------------------------
     // 4. Per-cell features against the (resampled) image

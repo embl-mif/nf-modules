@@ -9,7 +9,7 @@ flowchart TB
         csv --> remote
         remote -->|"no"| conv --> img
         remote -->|"yes, read in place"| img
-        sub@{ shape: subproc, label: "TILED_CELLPOSE_SAM_ZARR<br/><small>tiles sized to GPU memory<br/>Cellpose-SAM per tile × timeframe batch<br/>labels stitched across tiles<br/>fused into one label image with ZarrSmith<br/>details in the subworkflow README</small>" }
+        sub@{ shape: subproc, label: "CELLPOSE_SAM_SEGMENTATION<br/><small>tiles sized to GPU memory<br/>Cellpose-SAM per tile × timeframe batch<br/>labels stitched across tiles<br/>fused into one label image with ZarrSmith<br/>details in the subworkflow README</small>" }
         labels@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "label image<br/><small>labels_output, every level</small>", pos: "b", w: 96, h: 96, constraint: "on" }
         feat@{ shape: rect, label: "ORGANOIDCYTE_FEATURE_EXTRACTION<br/><small>reads with ZarrSmith<br/>per label and timeframe: intensities,<br/>percentiles, local background</small>" }
         table@{ shape: rect, label: "features CSV<br/><small>outdir/measurements</small>" }

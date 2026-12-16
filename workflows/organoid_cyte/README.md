@@ -20,19 +20,19 @@ branch until the next release (see [conf/modules.config](../../conf/modules.conf
    `chunk_size`) or that ZarrSmith cannot read as they are. A remote OME-Zarr (`https://`,
    `s3://`, `gs://`) is never converted: every step reads it in place. A conversion is
    skipped if its output already exists. See [Conversion](#1-conversion-zarrsmith-convert).
-2. `TILED_CELLPOSE_SAM_ZARR` (subworkflow) – segment the image tile by tile with
+2. `CELLPOSE_SAM_SEGMENTATION` (subworkflow) – segment the image tile by tile with
    Cellpose-SAM and merge the tiles into one label image (`labels_output`): ZarrSmith
    plans tiles sized to GPU memory, Cellpose-SAM runs one GPU job per tile and timeframe
    batch, labels are stitched across tile borders per timeframe, and ZarrSmith writes
    them into one label image in parallel jobs, then builds its pyramid. Its steps,
-   inputs and diagram: [subworkflow README](../../subworkflows/local/tiled_cellpose_sam_zarr/README.md).
+   inputs and diagram: [subworkflow README](../../subworkflows/local/cellpose_sam_segmentation/README.md).
 3. `ORGANOIDCYTE_FEATURE_EXTRACTION` – measure the label image against the image
    (`skimage.measure.regionprops`, intensity percentiles and local background) and
    write a features CSV. Runs per dataset once its label image is complete.
 
-![organoid_cyte, per dataset: the input CSV gives one dataset per row. A remote OME-Zarr image is read in place; any other input is converted by CONVERSION. The OME-Zarr image goes to the TILED_CELLPOSE_SAM_ZARR subworkflow, which returns one label image. ORGANOIDCYTE_FEATURE_EXTRACTION measures the label image against the image's intensities and writes the features CSV.](workflow.png)
+![organoid_cyte, per dataset: the input CSV gives one dataset per row. A remote OME-Zarr image is read in place; any other input is converted by CONVERSION. The OME-Zarr image goes to the CELLPOSE_SAM_SEGMENTATION subworkflow, which returns one label image. ORGANOIDCYTE_FEATURE_EXTRACTION measures the label image against the image's intensities and writes the features CSV.](workflow.png)
 
-Large cubes are whole OME-Zarr images; the box with double side bars is the subworkflow, drawn in detail in its [README](../../subworkflows/local/tiled_cellpose_sam_zarr/README.md). Datasets run in parallel. `workflow.png` is rendered from `workflow.mmd` with the [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) (`mmdc -i workflow.mmd -o workflow.png --size 3000 -b white`), then scaled to 60 %.
+Large cubes are whole OME-Zarr images; the box with double side bars is the subworkflow, drawn in detail in its [README](../../subworkflows/local/cellpose_sam_segmentation/README.md). Datasets run in parallel. `workflow.png` is rendered from `workflow.mmd` with the [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) (`mmdc -i workflow.mmd -o workflow.png --size 3000 -b white`), then scaled to 60 %.
 
 ## Input CSV
 
@@ -90,7 +90,7 @@ each row, `used as it is` or `converted (<why>)`. Details:
 See [conv_cellpose](../conv_cellpose/README.md) for more detail on these
 columns.
 
-### 2. Tiled Cellpose-SAM segmentation
+### 2. Cellpose-SAM segmentation
 
 All columns are optional.
 

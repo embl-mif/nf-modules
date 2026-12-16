@@ -1,7 +1,9 @@
-# TILED_CELLPOSE_SAM_ZARR
+# CELLPOSE_SAM_SEGMENTATION
 
-Segments an OME-Zarr image tile by tile with Cellpose-SAM and merges the tiles into one
-label image (OME-Zarr) whose pyramid follows the image. The image may be local or remote
+Segments an OME-Zarr image with Cellpose-SAM and writes one label image (OME-Zarr) whose
+pyramid follows the image. Without tile sizes, an image that fits the tile budget
+(`max_tile_voxels`) is segmented whole, as one tile. Larger images, or images given tile
+sizes, are cut into tiles, and the tiles are merged into the one label image. The image may be local or remote
 (`https://`, `s3://`, `gs://`, read in place). Time-lapses are segmented, matched and
 fused in timeframe batches (`timepoints_per_job` consecutive timeframes), and objects are
 merged across tile borders within each timeframe. Used by
@@ -9,7 +11,7 @@ merged across tile borders within each timeframe. Used by
 [resample_organoid_cyte](../../../workflows/resample_organoid_cyte/README.md) and
 [gastruloid_sc](../../../workflows/gastruloid_sc/README.md).
 
-![TILED_CELLPOSE_SAM_ZARR, per image: TILE_CONSTRUCTOR plans the tiles of the OME-Zarr image (zarrsmith plan-tiles, tiles sized to GPU memory) and counts its timeframes. CELLPOSE_SAM runs one GPU job per tile and timeframe batch, each writing one tile label image (an OME-Zarr). LOCAL_LABEL_MATCHER compares the overlap of each tile with its neighbours, one graph per timeframe, and LABEL_SOLVER solves each timeframe into an id mapping. FUSE_LABELS_ALLOCATE creates the empty label image from the tile positions; FUSE_LABELS_WRITE jobs, one per timeframe batch and share, write level 0 of their timeframes into that same label image; PYRAMID then builds its coarser levels. The subworkflow emits the label image and versions.](workflow.png)
+![CELLPOSE_SAM_SEGMENTATION, per image: TILE_CONSTRUCTOR plans the tiles of the OME-Zarr image (zarrsmith plan-tiles, tiles sized to GPU memory) and counts its timeframes. CELLPOSE_SAM runs one GPU job per tile and timeframe batch, each writing one tile label image (an OME-Zarr). LOCAL_LABEL_MATCHER compares the overlap of each tile with its neighbours, one graph per timeframe, and LABEL_SOLVER solves each timeframe into an id mapping. FUSE_LABELS_ALLOCATE creates the empty label image from the tile positions; FUSE_LABELS_WRITE jobs, one per timeframe batch and share, write level 0 of their timeframes into that same label image; PYRAMID then builds its coarser levels. The subworkflow emits the label image and versions.](workflow.png)
 
 Small cubes are tile label images (one OME-Zarr each), large cubes whole images. Stacked
 boxes are steps that run as many parallel jobs. Each step waits only for its own part:

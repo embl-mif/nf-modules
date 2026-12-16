@@ -12,7 +12,7 @@ include { CHROMATIC_SHIFT    } from '../../modules/local/chromatic_shift/main'
 include { RESAMPLE           } from '../../modules/local/resample/main'
 include { TAPENADE_MASK                } from '../../modules/local/tapenade_mask/main'
 include { TAPENADE_LOCAL_CONTRAST      } from '../../modules/local/tapenade_local_contrast/main'
-include { TILED_CELLPOSE_SAM_ZARR      } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
+include { CELLPOSE_SAM_SEGMENTATION      } from '../../subworkflows/local/cellpose_sam_segmentation/main'
 include { TAPENADE_INTENSITY_NORMALIZE } from '../../modules/local/tapenade_intensity_normalize/main'
 include { FEATURE_EXTRACTION } from '../../modules/local/feature_extraction/main'
 include { FILTER             } from '../../modules/local/filter/main'
@@ -230,13 +230,13 @@ workflow {
         ]
     }
 
-    TILED_CELLPOSE_SAM_ZARR(
+    CELLPOSE_SAM_SEGMENTATION(
         ch_enhanced.join(ch_rows).map { id, enhanced, row -> tuple(cellposeMeta(row, enhanced), enhanced) },
         params.label_offset_step,
         params.multicut_beta ?: 0.5,
     )
 
-    ch_labels = byId(TILED_CELLPOSE_SAM_ZARR.out.labels)
+    ch_labels = byId(CELLPOSE_SAM_SEGMENTATION.out.labels)
 
     // ---------------------------------------------------------------------------------------
     // 7. Intensity correction along z (+ smoothed channels, e.g. C1_blurred)

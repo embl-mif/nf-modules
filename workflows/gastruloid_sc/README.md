@@ -14,7 +14,7 @@ gastruloid (one scene of a CZI file); all rows run in parallel. A port of the
 | 3 | Resample to isotropic voxels (0.7 µm) | `RESAMPLE` | `1_vox_iso_...` |
 | 4 | Tissue mask from DAPI | `TAPENADE_MASK` | `2_mask_contrastenhancement_...` |
 | 5 | Local contrast enhancement of DAPI in the mask, as a new channel `DAPI_enhanced` | `TAPENADE_LOCAL_CONTRAST` | `2_mask_contrastenhancement_...` |
-| 6 | 3D Cellpose-SAM nuclei segmentation of `DAPI_enhanced`, tile by tile, merged | `TILED_CELLPOSE_SAM_ZARR` | (Cellpose script, not in the repository) |
+| 6 | 3D Cellpose-SAM nuclei segmentation of `DAPI_enhanced`, tile by tile, merged | `CELLPOSE_SAM_SEGMENTATION` | (Cellpose script, not in the repository) |
 | 7 | Correct the intensity loss with depth against DAPI (NaN outside the mask), plus `C1_blurred` | `TAPENADE_INTENSITY_NORMALIZE` | `4_intensity_correction_batch.py`, blur of `5_...` |
 | 8 | Measure every nucleus against the corrected image | `FEATURE_EXTRACTION` | `5_intensity_quantification_...` |
 | 9 | Keep the nuclei of at least 600 voxels, renumbered | `FILTER` | `5_intensity_quantification_...` |
@@ -168,7 +168,7 @@ Writes a copy of the image with one more channel, `<contrast_channel><contrast_s
 | `contrast_suffix` | `_enhanced` | Suffix of the new channel's name. |
 | `enhanced_output` | `<dataset_id>_enhanced.ome.zarr` in the work dir | Image with the enhanced channel. |
 
-### 6. Tiled Cellpose-SAM (`TILED_CELLPOSE_SAM_ZARR`)
+### 6. Cellpose-SAM segmentation (`CELLPOSE_SAM_SEGMENTATION`)
 
 The enhanced image is cut into tiles (one tile if it fits the budget), each tile is segmented
 on a GPU, and the tiles are merged into one label image: ZarrSmith allocates it, writes level 0 in

@@ -12,8 +12,8 @@ nextflow.enable.dsl = 2
 
 include { CONVERSION                            } from '../../modules/local/conversion/main'
 include { RESAMPLE as RESAMPLE_IMAGE            } from '../../modules/local/resample/main'
-include { TILED_CELLPOSE_SAM_ZARR as TILED_NUCLEI         } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
-include { TILED_CELLPOSE_SAM_ZARR as TILED_CELLS          } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
+include { CELLPOSE_SAM_SEGMENTATION as TILED_NUCLEI         } from '../../subworkflows/local/cellpose_sam_segmentation/main'
+include { CELLPOSE_SAM_SEGMENTATION as TILED_CELLS          } from '../../subworkflows/local/cellpose_sam_segmentation/main'
 include { RESAMPLE as RESAMPLE_NUCLEI_LABELS    } from '../../modules/local/resample/main'
 include { RESAMPLE as RESAMPLE_CELLS_LABELS     } from '../../modules/local/resample/main'
 include { PYRAMID as PYRAMID_NUCLEI_LABELS      } from '../../modules/local/pyramid/main'
