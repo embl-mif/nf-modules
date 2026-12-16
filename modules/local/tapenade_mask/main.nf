@@ -28,18 +28,15 @@ process TAPENADE_MASK {
         value.toString().trim() &&
         !['-1', 'none', 'null', 'nan'].contains(value.toString().trim().toLowerCase())
     }
-    def shellQuote = { value ->
-        "'${value.toString().replace("'", "'\"'\"'")}'"
-    }
 
     // The channel to mask, by name or index; a channel called DAPI unless the row says otherwise.
     def channel = isPresent(meta.mask_channel) ? meta.mask_channel.toString().trim() : 'DAPI'
 
     def commandParts = [
         'tapenade_mask.py',
-        '--input', shellQuote(input_zarr),
-        '--output', shellQuote(output_zarr),
-        '--channel', shellQuote(channel)
+        '--input', Utils.shellQuote(input_zarr),
+        '--output', Utils.shellQuote(output_zarr),
+        '--channel', Utils.shellQuote(channel)
     ]
 
     [
@@ -54,23 +51,23 @@ process TAPENADE_MASK {
         mask_n_erosion_steps  : '--n_erosion_steps'
     ].each { key, option ->
         if (isPresent(meta[key])) {
-            commandParts.addAll([option, shellQuote(meta[key].toString().trim())])
+            commandParts.addAll([option, Utils.shellQuote(meta[key].toString().trim())])
         }
     }
     // "none" is a meaningful value here (no post-processing), so it is not dropped as "not set".
     def postProcessing = meta.mask_post_processing
     if (postProcessing != null && postProcessing.toString().trim()) {
-        commandParts.addAll(['--post_processing', shellQuote(postProcessing.toString().trim().toLowerCase())])
+        commandParts.addAll(['--post_processing', Utils.shellQuote(postProcessing.toString().trim().toLowerCase())])
     }
 
     def command = commandParts.join(' ')
 
     """
-    mkdir -p "\$(dirname ${shellQuote(output_zarr)})"
+    mkdir -p "\$(dirname ${Utils.shellQuote(output_zarr)})"
 
     ${command} ${args}
 
-    if [ ! -e ${shellQuote(output_zarr)}/zarr.json ] && [ ! -e ${shellQuote(output_zarr)}/.zgroup ]; then
+    if [ ! -e ${Utils.shellQuote(output_zarr)}/zarr.json ] && [ ! -e ${Utils.shellQuote(output_zarr)}/.zgroup ]; then
         echo "ERROR: expected zarr store not found: ${output_zarr}" >&2
         exit 1
     fi

@@ -2,11 +2,11 @@
 
 nextflow.enable.dsl = 2
 
-include { ZARRSMITH_CONVERSION                    } from '../../modules/local/zarrsmith_conversion/main'
-include { ZARRSMITH_MIP                           } from '../../modules/local/zarrsmith_mip/main'
-include { ZARRSMITH_FEATURE_EXTRACTION            } from '../../modules/local/zarrsmith_feature_extraction/main'
-include { ZARRSMITH_FILTER                        } from '../../modules/local/zarrsmith_filter/main'
-include { ZARRSMITH_CLEAN_CHANNEL                 } from '../../modules/local/zarrsmith_clean_channel/main'
+include { CONVERSION                    } from '../../modules/local/conversion/main'
+include { MIP                           } from '../../modules/local/mip/main'
+include { FEATURE_EXTRACTION            } from '../../modules/local/feature_extraction/main'
+include { FILTER                        } from '../../modules/local/filter/main'
+include { CLEAN_CHANNEL                 } from '../../modules/local/clean_channel/main'
 include { CELLPOSE_SAM_ZARR_MIF as CELLPOSE_SEED  } from '../../modules/local/cellpose_sam_zarr_mif/main'
 include { CELLPOSE_SAM_ZARR_MIF as CELLPOSE_FINAL } from '../../modules/local/cellpose_sam_zarr_mif/main'
 
@@ -91,10 +91,10 @@ workflow {
             local: true
         }
 
-    ZARRSMITH_CONVERSION(zarrsmith_inputs_ch.local)
+    CONVERSION(zarrsmith_inputs_ch.local)
 
     // the converted images, and the remote ones as they are (addresses, read in place)
-    ch_images = ZARRSMITH_CONVERSION.out.zarr.mix(zarrsmith_inputs_ch.remote)
+    ch_images = CONVERSION.out.zarr.mix(zarrsmith_inputs_ch.remote)
 
     def boolOrFalse = { value ->
         def text = Utils.normalizeOptionalText(value)
@@ -181,14 +181,14 @@ workflow {
         ] + cropBounds(m)
     }
 
-    ZARRSMITH_MIP(
+    MIP(
         ch_images.map { meta, zarr_path ->
             def (local_image, image_uri) = Utils.splitImageInput(zarr_path, file("${repoRootDir}/assets/NO_FILE"))
             tuple(meta + [zarr_output: meta.mip_output, input_uri: image_uri], local_image)
         }
     )
 
-    ch_mip = ZARRSMITH_MIP.out.zarr
+    ch_mip = MIP.out.zarr
 
     ch_seed_inputs = ch_mip
         .map { meta, zarr_path ->
@@ -205,26 +205,26 @@ workflow {
         .join(ch_seed_labels)
         .map { id, features_meta, intensity, labels -> tuple(features_meta, intensity, labels) }
 
-    ZARRSMITH_FEATURE_EXTRACTION(ch_features_inputs)
+    FEATURE_EXTRACTION(ch_features_inputs)
 
     ch_filter_inputs = ch_mip
         .map { meta, zarr -> tuple(meta.id, filterMeta(meta)) }
         .join(ch_seed_labels)
-        .join(ZARRSMITH_FEATURE_EXTRACTION.out.csv.map { meta, csv -> tuple(meta.id, csv) })
+        .join(FEATURE_EXTRACTION.out.csv.map { meta, csv -> tuple(meta.id, csv) })
         .map { id, filter_meta, labels, csv -> tuple(filter_meta, labels, csv) }
 
-    ZARRSMITH_FILTER(ch_filter_inputs)
+    FILTER(ch_filter_inputs)
 
     ch_clean_inputs = ch_mip
         .map { meta, intensity -> tuple(meta.id, cleanMeta(meta), intensity) }
-        .join(ZARRSMITH_FILTER.out.zarr_csv.map { meta, labels, csv -> tuple(meta.id, labels) })
+        .join(FILTER.out.zarr_csv.map { meta, labels, csv -> tuple(meta.id, labels) })
         .map { id, clean_meta, intensity, labels -> tuple(clean_meta, intensity, labels) }
 
-    ZARRSMITH_CLEAN_CHANNEL(ch_clean_inputs)
+    CLEAN_CHANNEL(ch_clean_inputs)
 
     ch_final_inputs = ch_mip
         .map { meta, zarr -> tuple(meta.id, meta) }
-        .join(ZARRSMITH_CLEAN_CHANNEL.out.zarr.map { meta, zarr_path -> tuple(meta.id, zarr_path) })
+        .join(CLEAN_CHANNEL.out.zarr.map { meta, zarr_path -> tuple(meta.id, zarr_path) })
         .map { id, meta, zarr_path ->
             def (local_image, image_uri) = Utils.splitImageInput(zarr_path, noImageSentinel)
             tuple(finalMeta(meta), local_image, image_uri)

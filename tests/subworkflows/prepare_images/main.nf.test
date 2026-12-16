@@ -1,0 +1,97 @@
+// PREPARE_IMAGES with every process stubbed: which inputs are checked and used as they are, which are
+// converted, and the input errors. The check's stub says `use` for a store with OME multiscales
+// metadata (tests/data/ome_image.ome.zarr) and `convert` for one without (tests/data/image.ome.zarr).
+nextflow_workflow {
+
+    name "PREPARE_IMAGES"
+    script "subworkflows/local/prepare_images/main.nf"
+    workflow "PREPARE_IMAGES"
+    tag "subworkflows"
+    tag "prepare_images"
+    options "-stub"
+
+    test("OME-Zarr inputs are used as they are unless a conversion is asked for or needed") {
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+            workflow {
+                """
+                def data = "${baseDir}/tests/data"
+                def raw = new File("${outputDir}/raw.tif"); raw.parentFile.mkdirs(); raw.text = 'not an image'
+                def csv = new File("${outputDir}/input.csv")
+                csv.text = '''\\
+                    dataset_id,input,chunk_size,convert
+                    as_is,DATA/ome_image.ome.zarr,,
+                    rechunked,DATA/ome_image.ome.zarr,1 1 8 16 16,
+                    forced,DATA/ome_image.ome.zarr,,always
+                    unreadable,DATA/image.ome.zarr,,
+                    microscope_file,RAW,,
+                    remote,https://example.org/bucket/remote.ome.zarr,,
+                    '''.stripIndent().replace('DATA', data).replace('RAW', raw.path)
+                input[0] = Channel.fromPath(csv.path)
+                """
+            }
+        }
+        then {
+            def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains(":${step} ") }.collect { it.name } }
+            def checked = tasks('CHECK_INPUT')
+            def converted = tasks('CONVERSION')
+            assert workflow.success
+            // checked: the OME-Zarr inputs that ask for no conversion, the remote one included
+            assert checked.size() == 3
+            ['as_is', 'unreadable', 'remote'].each { id -> assert checked.any { it.contains("(${id})") } }
+            // converted: a conversion column, convert = always, a failed check, a microscope file
+            assert converted.size() == 4
+            ['rechunked', 'forced', 'unreadable', 'microscope_file'].each { id -> assert converted.any { it.contains("(${id})") } }
+
+            def images = workflow.out.images.collectEntries { [(it[0]): it[1].toString()] }
+            assert images.size() == 6
+            assert images['as_is'] == "${baseDir}/tests/data/ome_image.ome.zarr"   // the input itself, no copy
+            assert images['remote'] == 'https://example.org/bucket/remote.ome.zarr' // read in place
+            assert images['rechunked'].endsWith('/rechunked.ome.zarr')               // a converted copy
+            assert images['unreadable'].endsWith('/unreadable.ome.zarr')
+            assert workflow.out.rows.size() == 6
+            assert workflow.out.checks.size() == 3
+        }
+    }
+
+    test("convert = never refuses an input that is not an OME-Zarr") {
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+            workflow {
+                """
+                def raw = new File("${outputDir}/raw.tif"); raw.parentFile.mkdirs(); raw.text = 'not an image'
+                def csv = new File("${outputDir}/input.csv")
+                csv.text = "dataset_id,input,convert\\nraw,\${raw.path},never\\n"
+                input[0] = Channel.fromPath(csv.path)
+                """
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any { it.contains("convert is 'never'") && it.contains('is not an OME-Zarr') }
+        }
+    }
+
+    test("an unknown convert value is refused") {
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+            workflow {
+                """
+                def csv = new File("${outputDir}/input.csv"); csv.parentFile.mkdirs()
+                csv.text = "dataset_id,input,convert\\nimg,${baseDir}/tests/data/ome_image.ome.zarr,sometimes\\n"
+                input[0] = Channel.fromPath(csv.path)
+                """
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any { it.contains("convert is 'sometimes'") }
+        }
+    }
+}

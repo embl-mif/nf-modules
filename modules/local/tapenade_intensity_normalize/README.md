@@ -1,5 +1,7 @@
 # TAPENADE_INTENSITY_NORMALIZE
 
+Uses the [ZarrSmith](https://github.com/embl-mif/zarrsmith) library: its Python API (in `resources/usr/bin/tapenade_intensity_normalize.py`).
+
 Corrects the intensity loss with depth of the channels of an OME-Zarr image against a reference
 channel (default `DAPI`), with [tapenade](https://github.com/GuignardLab/tapenade)'s
 `normalize_intensity`, and writes the corrected channels as a `float32` OME-Zarr, **NaN outside
@@ -34,9 +36,9 @@ along z.
   only, NaN outside the mask. `normalize_smooth_sigma` is one value for all the smoothed channels,
   or one per channel, in the order of `normalize_smooth_channels` (`C1;C2` with `1;2`); any other
   number of values is an error. The gastruloid analysis measures C1 this way: measure the image with
-  `ZARRSMITH_FEATURE_EXTRACTION` (every channel by default) and classify on `C1_blurred`.
+  `FEATURE_EXTRACTION` (every channel by default) and classify on `C1_blurred`.
 - **NaN outside the mask:** kept on purpose. Measuring the corrected image with
-  `ZARRSMITH_FEATURE_EXTRACTION` (`regionprops` means) then gives NaN for a cell that reaches
+  `FEATURE_EXTRACTION` (`regionprops` means) then gives NaN for a cell that reaches
   outside the mask, which the downstream classification drops, as the original analysis did.
 - **Level and pyramid:** computed once, at `normalize_resolution_level`, one timepoint at a time;
   `sigma` is in voxels of that level. The other pyramid levels are the corrected channels resized

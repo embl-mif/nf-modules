@@ -1,7 +1,7 @@
 include { EXTRACT_ILASTIK_CLASSES } from '../../../modules/local/extract_ilastik_classes/main'
-include { ZARRSMITH_ALLOCATE      } from '../../../modules/local/zarrsmith_allocate/main'
+include { ALLOCATE      } from '../../../modules/local/allocate/main'
 include { ILASTIK_ZARR            } from '../../../modules/local/ilastik_zarr/main'
-include { ZARRSMITH_PYRAMID       } from '../../../modules/local/zarrsmith_pyramid/main'
+include { PYRAMID       } from '../../../modules/local/pyramid/main'
 
 workflow ILASTIK_ZARR_PIPELINE {
 
@@ -54,13 +54,13 @@ workflow ILASTIK_ZARR_PIPELINE {
         .unique { it[0] }
         .map { zarr_output, meta, localRawZarr, rawZarrUri -> tuple(meta, localRawZarr, rawZarrUri) }
 
-    ZARRSMITH_ALLOCATE(ch_prealloc_unique)
-    ch_versions = ch_versions.mix(ZARRSMITH_ALLOCATE.out.versions)
+    ALLOCATE(ch_prealloc_unique)
+    ch_versions = ch_versions.mix(ALLOCATE.out.versions)
 
     ch_ilastik_ready = ch_split_ilastik_input
         .map { meta, localRawZarr, rawZarrUri, zarr_output -> tuple(zarr_output, meta, localRawZarr, rawZarrUri) }
         .combine(
-            ZARRSMITH_ALLOCATE.out.zarr.map { m, zarr -> tuple(m.zarr_output, zarr) },
+            ALLOCATE.out.zarr.map { m, zarr -> tuple(m.zarr_output, zarr) },
             by: 0
         )
         .map { zarr_output, meta, localRawZarr, rawZarrUri, prealloc_zarr ->
@@ -78,10 +78,10 @@ workflow ILASTIK_ZARR_PIPELINE {
         .map { _key, metas, zarrs -> tuple(metas[0], zarrs[0], "mean") }
 
     // ilastik wrote level 0: the other levels averaged from it, as the raw image's
-    ZARRSMITH_PYRAMID(ch_ready_for_pyramid)
-    ch_versions = ch_versions.mix(ZARRSMITH_PYRAMID.out.versions)
+    PYRAMID(ch_ready_for_pyramid)
+    ch_versions = ch_versions.mix(PYRAMID.out.versions)
 
     emit:
-    probabilities = ZARRSMITH_PYRAMID.out.zarr
+    probabilities = PYRAMID.out.zarr
     versions      = ch_versions
 }

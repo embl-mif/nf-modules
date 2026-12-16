@@ -28,7 +28,7 @@ process ILASTIK_ZARR {
     script:
     def input_zarr = input_zarr_uri ?: local_input_zarr
 
-    def hasLocalInput = !local_input_zarr.name.startsWith('NO_')
+    def hasLocalInput = !Utils.isPlaceholder(local_input_zarr)
     if (!input_zarr_uri && !hasLocalInput) {
         error "ILASTIK_ZARR (${meta.id}): input_zarr (the original OME-Zarr image) is required."
     }

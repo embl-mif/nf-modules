@@ -1,0 +1,24 @@
+{
+  "zarr_format": 3,
+  "node_type": "group",
+  "attributes": {
+    "ome": {
+      "version": "0.5",
+      "multiscales": [
+        {
+          "name": "ome_image",
+          "axes": [
+            {"name": "c", "type": "channel"},
+            {"name": "z", "type": "space", "unit": "micrometer"},
+            {"name": "y", "type": "space", "unit": "micrometer"},
+            {"name": "x", "type": "space", "unit": "micrometer"}
+          ],
+          "datasets": [
+            {"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [1.0, 2.0, 0.5, 0.5]}]}
+          ]
+        }
+      ],
+      "omero": {"channels": [{"label": "GFP", "color": "00FF00"}, {"label": "DAPI", "color": "0000FF"}]}
+    }
+  }
+}

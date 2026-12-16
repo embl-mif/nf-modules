@@ -244,7 +244,7 @@ def drop_already_measured(extra_intensity_properties: list[str]) -> list[str]:
 
 def percentile_column_name(percentile: float) -> str:
     # 25 -> "p25_intensity", 2.5 -> "p2_5_intensity" (no "." so the name stays
-    # usable in zarrsmith_filter's "property:min:max" expressions).
+    # usable in FILTER's "property:min:max" expressions).
     text = np.format_float_positional(percentile, trim="-")
     return f"p{text.replace('.', '_')}_intensity"
 

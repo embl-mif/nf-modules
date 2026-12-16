@@ -1,6 +1,6 @@
-include { ZARRSMITH_ALLOCATE } from '../../../modules/local/zarrsmith_allocate/main'
+include { ALLOCATE } from '../../../modules/local/allocate/main'
 include { RUN_ULTRACK        } from '../../../modules/local/run_ultrack/main'
-include { ZARRSMITH_PYRAMID  } from '../../../modules/local/zarrsmith_pyramid/main'
+include { PYRAMID  } from '../../../modules/local/pyramid/main'
 
 workflow ULTRACK_ZARR_PIPELINE {
 
@@ -74,12 +74,12 @@ workflow ULTRACK_ZARR_PIPELINE {
             tuple(preallocMeta(meta), localRawImage, rawImageUri)
         }
 
-    ZARRSMITH_ALLOCATE(ch_prealloc_input)
-    ch_versions = ch_versions.mix(ZARRSMITH_ALLOCATE.out.versions)
+    ALLOCATE(ch_prealloc_input)
+    ch_versions = ch_versions.mix(ALLOCATE.out.versions)
 
     ch_ultrack = ch_split_ultrack_input
         .combine(
-            ZARRSMITH_ALLOCATE.out.zarr.map { meta, zarr -> tuple(meta.id, zarr) },
+            ALLOCATE.out.zarr.map { meta, zarr -> tuple(meta.id, zarr) },
             by: 0
         )
         .map { id, meta, localRawImage, rawImageUri, localProbZarr, probZarrUri, prealloc_zarr ->
@@ -100,10 +100,10 @@ workflow ULTRACK_ZARR_PIPELINE {
         .map { meta, output_zarr -> tuple(meta, output_zarr, "nearest") }
 
     // Ultrack wrote level 0: the other levels sampled from it (labels are never averaged)
-    ZARRSMITH_PYRAMID(ch_ready_for_pyramid)
-    ch_versions = ch_versions.mix(ZARRSMITH_PYRAMID.out.versions)
+    PYRAMID(ch_ready_for_pyramid)
+    ch_versions = ch_versions.mix(PYRAMID.out.versions)
 
     emit:
-    tracked_zarr = ZARRSMITH_PYRAMID.out.zarr
+    tracked_zarr = PYRAMID.out.zarr
     versions     = ch_versions
 }

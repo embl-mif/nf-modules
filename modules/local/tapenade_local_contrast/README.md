@@ -1,11 +1,13 @@
 # TAPENADE_LOCAL_CONTRAST
 
+Uses the [ZarrSmith](https://github.com/embl-mif/zarrsmith) library: its Python API (in `resources/usr/bin/tapenade_local_contrast.py`).
+
 Enhances the local contrast of one channel of an OME-Zarr image inside a mask, with
 [tapenade](https://github.com/GuignardLab/tapenade)'s `local_contrast_enhancement`, and writes a
 copy of the image with the enhanced channel appended, named `<channel>_enhanced` (default
 `DAPI_enhanced`) with the channel's colour. The other channels are copied unchanged, so a
 segmentation step can read the enhanced channel by name and later steps the raw ones, from one
-store (as `ZARRSMITH_CLEAN_CHANNEL` does for its `_clean` channel).
+store (as `CLEAN_CHANNEL` does for its `_clean` channel).
 
 - **Channel:** `meta.contrast_channel` holds a name (the omero channel label) or a 0-based index;
   default `DAPI`. An unknown name fails with the list of channel names of the image.

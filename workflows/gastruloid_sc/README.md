@@ -9,15 +9,15 @@ gastruloid (one scene of a CZI file); all rows run in parallel. A port of the
 
 | # | Step | Module | Original script |
 | --- | --- | --- | --- |
-| 1 | Convert one CZI scene to OME-Zarr | `ZARRSMITH_CONVERSION` | `0_save_czi_as_indiv_tifs.ijm` |
-| 2 | Correct the chromatic shift between channels along z (optional) | `ZARRSMITH_CHROMATIC_SHIFT` | `1_vox_iso_...` (per-channel z crop) |
-| 3 | Resample to isotropic voxels (0.7 µm) | `ZARRSMITH_RESAMPLE` | `1_vox_iso_...` |
+| 1 | Convert one CZI scene to OME-Zarr | `CONVERSION` | `0_save_czi_as_indiv_tifs.ijm` |
+| 2 | Correct the chromatic shift between channels along z (optional) | `CHROMATIC_SHIFT` | `1_vox_iso_...` (per-channel z crop) |
+| 3 | Resample to isotropic voxels (0.7 µm) | `RESAMPLE` | `1_vox_iso_...` |
 | 4 | Tissue mask from DAPI | `TAPENADE_MASK` | `2_mask_contrastenhancement_...` |
 | 5 | Local contrast enhancement of DAPI in the mask, as a new channel `DAPI_enhanced` | `TAPENADE_LOCAL_CONTRAST` | `2_mask_contrastenhancement_...` |
 | 6 | 3D Cellpose-SAM nuclei segmentation of `DAPI_enhanced`, tile by tile, merged | `TILED_CELLPOSE_SAM_ZARR` | (Cellpose script, not in the repository) |
 | 7 | Correct the intensity loss with depth against DAPI (NaN outside the mask), plus `C1_blurred` | `TAPENADE_INTENSITY_NORMALIZE` | `4_intensity_correction_batch.py`, blur of `5_...` |
-| 8 | Measure every nucleus against the corrected image | `ZARRSMITH_FEATURE_EXTRACTION` | `5_intensity_quantification_...` |
-| 9 | Keep the nuclei of at least 600 voxels, renumbered | `ZARRSMITH_FILTER` | `5_intensity_quantification_...` |
+| 8 | Measure every nucleus against the corrected image | `FEATURE_EXTRACTION` | `5_intensity_quantification_...` |
+| 9 | Keep the nuclei of at least 600 voxels, renumbered | `FILTER` | `5_intensity_quantification_...` |
 | 10 | Classify the nuclei into populations (C1 multi-Otsu, C2 triangle), paint the populations | `POPULATION_CLASSIFY` | `5_intensity_quantification_...` |
 | 11 | Shape of the tissue mask (medial sheet) | `MEDIAL_SHEET_SHAPE` | `6_shape_analysis_medial_sheet.py` |
 | 12 | Merge the per-sample population summaries and shape measurements | in the workflow | the global CSVs of `5_` and `6_` |

@@ -219,7 +219,7 @@ fluorescence disagree.
 | Gaps look too small / too large | Raise / lower `endomorph_empty_edge_threshold` (the area changes by < 10 % between 0.5 and 0.8) |
 
 Check `<id>_endomorph_empty_qc.json` (in the work directory of
-`ZARRSMITH_ENDOMORPH_REGIONS`) before trusting the numbers: `empty_channel_levels`
+`ENDOMORPH_REGIONS`) before trusting the numbers: `empty_channel_levels`
 gives the background and cell level of every channel and which ones were used.
 
 ## Input CSV
@@ -243,7 +243,7 @@ to that location, or blank, which leaves the file in the work directory of the
 process that made it (a relative path is rejected). Set absolute paths for the
 outputs you want to keep.
 
-### Region-bands columns (stage 8, `ZARRSMITH_ENDOMORPH_REGIONS`)
+### Region-bands columns (stage 8, `ENDOMORPH_REGIONS`)
 
 | CSV column | Purpose |
 | --- | --- |
@@ -259,11 +259,11 @@ area, `N+2` = not imaged, `N+3` = empty area touching the image border
 excluded for touching the border). Empty (`N+1` and `N+3`) and not-imaged
 pixels overwrite the bands, so a cell pixel that is empty is not counted in
 that cell's bands.
-`ZARRSMITH_ENDOMORPH_FEATURES` reads everything it needs, including the empty
+`ENDOMORPH_FEATURES` reads everything it needs, including the empty
 area, from this zarr, and treats a cell as measured if it has any band pixel;
 a cell with none was excluded here for touching the border.
 
-### Channel and empty-area columns (stage 8, `ZARRSMITH_ENDOMORPH_REGIONS`; the measured channels are stage 9)
+### Channel and empty-area columns (stage 8, `ENDOMORPH_REGIONS`; the measured channels are stage 9)
 
 Channels are given as the exact `channel_names` entry of the MIP (e.g. `Alexa_488`, no spaces or commas in the name) or its index (e.g. `0`), separated by whitespace, `,` or `;`. Nothing in the workflow assumes what a channel stains.
 
@@ -321,7 +321,7 @@ For each dataset (`<id>` = `dataset_id`), at the path given in the matching
 | `<id>_endomorph_cells.csv` | One row per measured cell: `dataset_id`, `label`, centroid, area, perimeter, axis lengths, `aspect_ratio`, `orientation_deg`, `R<k>_area_px` for every band, and the mean of every measured channel in every band and in the whole cell: `R<k>_<channel>_mean` and `cell_<channel>_mean` (`<channel>` = the channel name, spaces replaced by `_`) |
 | `<id>_endomorph_summary.csv` | One row for the image: `dataset_id`, `n_cells` (all labelled cells, including those touching the border), `n_cells_analysed` (rows of the cells CSV), `n_gaps` (all gaps, including those touching the border), `n_gaps_analysed` (rows of the gaps CSV), `image_area`, `imaged_area`, the area statistics computed from the regions zarr (`empty_area`, `empty_area_pct`, `empty_border_area`, `empty_border_area_pct`, `unlabelled_area_pct`, `undetected_cell_area_pct`, `empty_in_cells_area_pct`), `mean_area`/`mean_aspect_ratio`/`mean_perimeter` over the measured cells, pixel size and unit, `n_regions` and `measured_channels` (channel name -> index) |
 
-`ZARRSMITH_ENDOMORPH_REGIONS` also writes `<id>_endomorph_empty_qc.json` to its work directory: the QC diagnostics of the empty-area (gap) estimation (`empty_channel_levels` = background, cell level and `floor_ratio` of every channel and whether it was used, `empty_gap_found`, `empty_n_gaps` (gaps not touching the border), `empty_n_gaps_border_excluded`, `empty_nucleus_channel`, `empty_nucleus_veto_area_pct`, `empty_threshold`, `empty_background_ratio`, `empty_seed_area_pct`, `empty_channels_used`, and the settings used). Check it before trusting the empty area of a new dataset: `empty_nucleus_channel` should be the `_clean` nuclear channel (e.g. `HOECHST_33342_clean`), and where gaps exist the `floor_ratio` of the used channels should be below about 0.55.
+`ENDOMORPH_REGIONS` also writes `<id>_endomorph_empty_qc.json` to its work directory: the QC diagnostics of the empty-area (gap) estimation (`empty_channel_levels` = background, cell level and `floor_ratio` of every channel and whether it was used, `empty_gap_found`, `empty_n_gaps` (gaps not touching the border), `empty_n_gaps_border_excluded`, `empty_nucleus_channel`, `empty_nucleus_veto_area_pct`, `empty_threshold`, `empty_background_ratio`, `empty_seed_area_pct`, `empty_channels_used`, and the settings used). Check it before trusting the empty area of a new dataset: `empty_nucleus_channel` should be the `_clean` nuclear channel (e.g. `HOECHST_33342_clean`), and where gaps exist the `floor_ratio` of the used channels should be below about 0.55.
 
 Once all datasets are done, three merged files are written to
 `--merged_output_dir` (next to the launch `.sh` script):

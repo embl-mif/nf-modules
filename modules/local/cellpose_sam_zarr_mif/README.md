@@ -1,5 +1,7 @@
 # CELLPOSE_SAM_ZARR_MIF
 
+Uses the [ZarrSmith](https://github.com/embl-mif/zarrsmith) library: its Python API (in `resources/usr/bin/cellpose_sam_zarr.py`).
+
 Segments an OME-Zarr image, or one region of it (an ROI or a tile, plus a halo), with Cellpose-SAM (GPU) and writes the instance labels as an OME-Zarr label image. Retries on GPU out-of-memory / init failures (up to 2 times).
 
 Reading and writing go through ZarrSmith. The module runs in the conda environment of `environment.yml` (Cellpose 4.1.1, PyTorch 2.8 for CUDA 12.8, ZarrSmith at a pinned commit; the same packages as `containers/cellpose_zarr`):

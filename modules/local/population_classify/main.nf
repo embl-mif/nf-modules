@@ -4,12 +4,12 @@ process POPULATION_CLASSIFY {
     // pandas + scikit-image + ZarrSmith 0.7.1 (core): the image params.zarrsmith_container
     // (conf/modules.config) when a container engine is enabled (Apptainer on the EMBL cluster),
     // otherwise the conda environment in environment.yml, the same file as the other ZarrSmith
-    // modules. Conda is left out under a container engine (see ZARRSMITH_RESAMPLE).
+    // modules. Conda is left out under a container engine (see RESAMPLE).
     container (params.zarrsmith_conda ? null : params.zarrsmith_container)
     conda     ((workflow.containerEngine && !params.zarrsmith_conda) ? null : "${moduleDir}/environment.yml")
 
     input:
-    // features_csv: per-cell features (ZARRSMITH_FEATURE_EXTRACTION, usually through ZARRSMITH_FILTER).
+    // features_csv: per-cell features (FEATURE_EXTRACTION, usually through FILTER).
     // labels_zarr: the labels they were measured on (the filtered labels), or assets/NO_LABELS_ZARR
     // for no population label images and no volume in um^3.
     tuple val(meta), path(features_csv), path(labels_zarr, stageAs: 'labels/*')
@@ -40,26 +40,23 @@ process POPULATION_CLASSIFY {
         value.toString().trim() &&
         !['-1', 'none', 'null', 'nan'].contains(value.toString().trim().toLowerCase())
     }
-    def shellQuote = { value ->
-        "'${value.toString().replace("'", "'\"'\"'")}'"
-    }
 
     if (!isPresent(meta.classify_channels)) {
         error "POPULATION_CLASSIFY (${meta.id}): meta.classify_channels is required (e.g. 'C1;C2')."
     }
-    def withLabels = !labels_zarr.name.startsWith('NO_')
+    def withLabels = !Utils.isPlaceholder(labels_zarr)
 
     def commandParts = [
         'population_classify.py',
-        '--features', shellQuote(features_csv),
-        '--id', shellQuote(meta.id),
-        '--channels', shellQuote(meta.classify_channels.toString().trim()),
-        '--cells_output', shellQuote(cells_csv),
-        '--summary_output', shellQuote(summary_csv),
-        '--settings_output', shellQuote(settings_json)
+        '--features', Utils.shellQuote(features_csv),
+        '--id', Utils.shellQuote(meta.id),
+        '--channels', Utils.shellQuote(meta.classify_channels.toString().trim()),
+        '--cells_output', Utils.shellQuote(cells_csv),
+        '--summary_output', Utils.shellQuote(summary_csv),
+        '--settings_output', Utils.shellQuote(settings_json)
     ]
     if (withLabels) {
-        commandParts.addAll(['--labels', shellQuote(labels_zarr), '--populations_dir', shellQuote(populations_dir)])
+        commandParts.addAll(['--labels', Utils.shellQuote(labels_zarr), '--populations_dir', Utils.shellQuote(populations_dir)])
     }
     [
         classify_methods        : '--methods',
@@ -68,14 +65,14 @@ process POPULATION_CLASSIFY {
         classify_labels_level   : '--labels_level'
     ].each { key, option ->
         if (isPresent(meta[key])) {
-            commandParts.addAll([option, shellQuote(meta[key].toString().trim())])
+            commandParts.addAll([option, Utils.shellQuote(meta[key].toString().trim())])
         }
     }
 
     def command = commandParts.join(' ')
     // Population label images written elsewhere are linked into the work dir, named after them.
     def linkPopulations = (withLabels && new File(populations_dir.toString()).isAbsolute()) ? """
-    for store in ${shellQuote(populations_dir)}/${shellQuote(meta.id)}_population_*.ome.zarr; do
+    for store in ${Utils.shellQuote(populations_dir)}/${Utils.shellQuote(meta.id)}_population_*.ome.zarr; do
         [ -e "\$store" ] && ln -sfn "\$store" "\$(basename "\$store")"
     done
     """ : ''

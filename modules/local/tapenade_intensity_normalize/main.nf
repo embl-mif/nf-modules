@@ -33,22 +33,19 @@ process TAPENADE_INTENSITY_NORMALIZE {
         value.toString().trim() &&
         !['-1', 'none', 'null', 'nan'].contains(value.toString().trim().toLowerCase())
     }
-    def shellQuote = { value ->
-        "'${value.toString().replace("'", "'\"'\"'")}'"
-    }
 
     // The reference, by name or index; a channel called DAPI unless the row says otherwise.
     def reference = isPresent(meta.normalize_reference_channel) ? meta.normalize_reference_channel.toString().trim() : 'DAPI'
 
     def commandParts = [
         'tapenade_intensity_normalize.py',
-        '--input', shellQuote(input_zarr),
-        '--mask', shellQuote(mask_zarr),
-        '--output', shellQuote(output_zarr),
-        '--reference_channel', shellQuote(reference)
+        '--input', Utils.shellQuote(input_zarr),
+        '--mask', Utils.shellQuote(mask_zarr),
+        '--output', Utils.shellQuote(output_zarr),
+        '--reference_channel', Utils.shellQuote(reference)
     ]
-    if (!labels_zarr.name.startsWith('NO_')) {
-        commandParts.addAll(['--labels', shellQuote(labels_zarr)])
+    if (!Utils.isPlaceholder(labels_zarr)) {
+        commandParts.addAll(['--labels', Utils.shellQuote(labels_zarr)])
     }
 
     [
@@ -62,18 +59,18 @@ process TAPENADE_INTENSITY_NORMALIZE {
         normalize_smooth_suffix   : '--smooth_suffix'
     ].each { key, option ->
         if (isPresent(meta[key])) {
-            commandParts.addAll([option, shellQuote(meta[key].toString().trim())])
+            commandParts.addAll([option, Utils.shellQuote(meta[key].toString().trim())])
         }
     }
 
     def command = commandParts.join(' ')
 
     """
-    mkdir -p "\$(dirname ${shellQuote(output_zarr)})"
+    mkdir -p "\$(dirname ${Utils.shellQuote(output_zarr)})"
 
     ${command} ${args}
 
-    if [ ! -e ${shellQuote(output_zarr)}/zarr.json ] && [ ! -e ${shellQuote(output_zarr)}/.zgroup ]; then
+    if [ ! -e ${Utils.shellQuote(output_zarr)}/zarr.json ] && [ ! -e ${Utils.shellQuote(output_zarr)}/.zgroup ]; then
         echo "ERROR: expected zarr store not found: ${output_zarr}" >&2
         exit 1
     fi

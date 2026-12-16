@@ -1,5 +1,7 @@
 # MEDIAL_SHEET_SHAPE
 
+Uses the [ZarrSmith](https://github.com/embl-mif/zarrsmith) library: its Python API (in `resources/usr/bin/medial_sheet_shape.py`).
+
 Measures the shape of a curved, sheet-like tissue mask (a label OME-Zarr, non-zero = tissue, e.g.
 from `TAPENADE_MASK`) and writes one CSV row per timepoint. A port of the gastruloid analysis'
 `shape_analysis_medial_sheet.py`, reading the mask from OME-Zarr and the voxel size from its NGFF

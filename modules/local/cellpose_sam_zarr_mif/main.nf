@@ -108,7 +108,7 @@ process CELLPOSE_SAM_ZARR_MIF {
     def do_3D_arg = "--do_3D ${meta.do_3D}"
     // Sigma of the smoothing of the 3D flows; only used with do_3D.
     def flow3D_smooth_arg = Utils.optionalCliArg("--flow3D_smooth", meta.flow3D_smooth)
-    // Tiles are only read at level 0 (LOCAL_LABEL_MATCHER, ZARRSMITH_FUSE_LABELS): no pyramid.
+    // Tiles are only read at level 0 (LOCAL_LABEL_MATCHER, FUSE_LABELS): no pyramid.
     // Untiled outputs keep a pyramid that follows the source image.
     def num_levels_arg = meta.is_tiled ? "--num-levels 1" : ""
     // A batch of a time-lapse: the timepoints to segment ("0 1 2"), written along t of the output

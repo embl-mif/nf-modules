@@ -101,14 +101,13 @@ workflow {
         .flatMap { _id, tiles_csv, meta, raw_zarr ->
             def base_meta = ilastikMeta(meta)
             def rows = tiles_csv.splitCsv(header: true)
-            def present = { value -> value != null && value.toString().trim() }
             // the plan's stride (tile size - overlap) per axis: tiles start every stride voxels
-            def stride = { row, ax -> (row["tile_size_${ax}"] as Integer) - ((present(row["tile_overlap_${ax}"]) ? row["tile_overlap_${ax}"] : 0) as Integer) }
+            def stride = { row, ax -> (row["tile_size_${ax}"] as Integer) - ((Utils.normalizeOptionalText(row["tile_overlap_${ax}"]) ? row["tile_overlap_${ax}"] : 0) as Integer) }
             // the next tile along each axis (blank at the end of the axis): x right, y bottom, z behind
             def next = [x: 'right_tile_index', y: 'bottom_tile_index', z: 'behind_tile_index']
             // the probability store's write blocks: one stride, so every tile's core is whole blocks
-            // and parallel tasks never write the same file (see ZARRSMITH_ALLOCATE)
-            def write_block = ['z', 'y', 'x'].findAll { present(rows[0]["tile_size_${it}"]) }
+            // and parallel tasks never write the same file (see ALLOCATE)
+            def write_block = ['z', 'y', 'x'].findAll { Utils.normalizeOptionalText(rows[0]["tile_size_${it}"]) }
                 .collectEntries { [(it): stride(rows[0], it)] }
 
             rows.collect { row ->
@@ -119,13 +118,13 @@ workflow {
                     n_tiles          : rows.size(),
                 ]
                 ['z', 'y', 'x'].each { ax ->
-                    if (present(row["${ax}_min"])) {
+                    if (Utils.normalizeOptionalText(row["${ax}_min"])) {
                         def lo = row["${ax}_min"] as Integer
                         def hi = row["${ax}_max"] as Integer
                         tile_meta["${ax}_min"] = lo
                         tile_meta["${ax}_max"] = hi
                         // the core: up to the next tile's start; the overlap past it is the next tile's
-                        tile_meta["${ax}_core_max"] = present(row[next[ax]]) ? lo + stride(row, ax) : hi
+                        tile_meta["${ax}_core_max"] = Utils.normalizeOptionalText(row[next[ax]]) ? lo + stride(row, ax) : hi
                     }
                 }
 

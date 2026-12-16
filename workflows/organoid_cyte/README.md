@@ -1,7 +1,7 @@
 # organoid_cyte
 
-Converts microscopy datasets to OME-Zarr images (or reads a remote OME-Zarr image in
-place), segments each image tile by tile with Cellpose-SAM, merges the labels across
+Converts microscopy datasets to OME-Zarr images (or uses an OME-Zarr image as it is,
+local or remote, when ZarrSmith reads it), segments each image tile by tile with Cellpose-SAM, merges the labels across
 tile borders into one multiscale label image whose pyramid follows the image, and
 measures the labels against the image, writing one features CSV per dataset.
 
@@ -14,9 +14,12 @@ branch until the next release (see [conf/modules.config](../../conf/modules.conf
 
 ## Steps
 
-1. `ZARRSMITH_CONVERSION` – convert the input to an OME-Zarr image (`zarrsmith convert`).
-   Skipped if the image already exists, and for a remote OME-Zarr image (`https://`,
-   `s3://`, `gs://`), which every step reads in place.
+1. `PREPARE_IMAGES` (subworkflow) – an OME-Zarr input is checked (`CHECK_INPUT`,
+   metadata only) and used as it is; `CONVERSION` converts the other inputs
+   (`zarrsmith convert`), and OME-Zarr inputs whose row asks for a changed copy (e.g.
+   `chunk_size`) or that ZarrSmith cannot read as they are. A remote OME-Zarr (`https://`,
+   `s3://`, `gs://`) is never converted: every step reads it in place. A conversion is
+   skipped if its output already exists. See [Conversion](#1-conversion-zarrsmith-convert).
 2. `TILED_CELLPOSE_SAM_ZARR` (subworkflow) – segment the image tile by tile with
    Cellpose-SAM and merge the tiles into one label image (`labels_output`): ZarrSmith
    plans tiles sized to GPU memory, Cellpose-SAM runs one GPU job per tile and timeframe
@@ -27,7 +30,7 @@ branch until the next release (see [conf/modules.config](../../conf/modules.conf
    (`skimage.measure.regionprops`, intensity percentiles and local background) and
    write a features CSV. Runs per dataset once its label image is complete.
 
-![organoid_cyte, per dataset: the input CSV gives one dataset per row. A remote OME-Zarr image is read in place; any other input is converted by ZARRSMITH_CONVERSION. The OME-Zarr image goes to the TILED_CELLPOSE_SAM_ZARR subworkflow, which returns one label image. ORGANOIDCYTE_FEATURE_EXTRACTION measures the label image against the image's intensities and writes the features CSV.](workflow.png)
+![organoid_cyte, per dataset: the input CSV gives one dataset per row. A remote OME-Zarr image is read in place; any other input is converted by CONVERSION. The OME-Zarr image goes to the TILED_CELLPOSE_SAM_ZARR subworkflow, which returns one label image. ORGANOIDCYTE_FEATURE_EXTRACTION measures the label image against the image's intensities and writes the features CSV.](workflow.png)
 
 Large cubes are whole OME-Zarr images; the box with double side bars is the subworkflow, drawn in detail in its [README](../../subworkflows/local/tiled_cellpose_sam_zarr/README.md). Datasets run in parallel. `workflow.png` is rendered from `workflow.mmd` with the [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) (`mmdc -i workflow.mmd -o workflow.png --size 3000 -b white`), then scaled to 60 %.
 
@@ -46,18 +49,28 @@ path, or blank to use the default.
 
 | CSV column | Required | Default if not set | Description |
 | --- | --- | --- | --- |
-| `input` | **yes** | – | Path to the input microscopy dataset, or the address of a remote OME-Zarr (`https://`, `s3://`, `gs://`), read in place: the conversion columns are then ignored. |
+| `input` | **yes** | – | Path to the input microscopy dataset or OME-Zarr image, or the address of a remote OME-Zarr (`https://`, `s3://`, `gs://`), read in place: the conversion columns are then ignored. |
 | `dataset_id` | no | `<input basename>_<row number>` | Identifier used in task names and default output names. Keep it unique within the CSV. |
 
 ### 1. Conversion (`zarrsmith convert`)
 
 Convert the input into the OME-Zarr used by every later step. All columns are
 optional; unset ones are not passed to `zarrsmith`, so its own defaults apply. The
-pyramid of the final label OME-Zarr follows that of the converted image.
+pyramid of the final label OME-Zarr follows that of the image.
+
+**An OME-Zarr input is used as it is** when ZarrSmith reads it and its row sets no
+column that changes the data: every column below except `output`, `microscope` and
+`num_workers`, and `drop_singleton` only when `true`. A quick check reads its metadata
+first, and stops the run with what to change if it is a plate or well instead of an
+image, or lacks a resolution level or channel the row asks for. Setting one of those
+columns (e.g. `chunk_size`) asks for a converted copy instead. The run log says, for
+each row, `used as it is` or `converted (<why>)`. Details:
+[PREPARE_IMAGES](../../subworkflows/local/prepare_images/README.md).
 
 | CSV column | Default if not set | Description |
 | --- | --- | --- |
-| `output` | `<dataset_id>.ome.zarr` in the work dir | Path of the converted OME-Zarr. Absolute path to keep it. Skipped if the image already exists. |
+| `convert` | `--convert` (`auto`) | `auto`: use an OME-Zarr input as it is when possible (see above); `always`: convert it anyway, e.g. for ZarrSmith's chunking; `never`: use it as it is, and stop if that is not possible. A microscope file is always converted. |
+| `output` | `<dataset_id>.ome.zarr` in the work dir | Path of the converted OME-Zarr. Absolute path to keep it. Skipped if the image already exists. Unused when the input is used as it is. |
 | `microscope` | auto-detected by zarrsmith | Microscope/format of the input (`luxendo`, `opera`, `viventis`, `zeiss`, `zarrv04`, `zarr`, `scape`). |
 | `chunk_size` | derived by zarrsmith | Chunk size in `TCZYX` order (or the axes present), space-separated, e.g. `1 1 1 512 512`. Takes precedence over `max_size(MB)`. |
 | `max_size(MB)` | zarrsmith default | Maximum chunk size in MB. Ignored if `chunk_size` is set. |

@@ -2,7 +2,7 @@
 
 nextflow.enable.dsl = 2
 
-include { ZARRSMITH_CONVERSION  } from '../../modules/local/zarrsmith_conversion/main'
+include { CONVERSION  } from '../../modules/local/conversion/main'
 include { CELLPOSE_SAM_ZARR_MIF } from '../../modules/local/cellpose_sam_zarr_mif/main'
 
 
@@ -62,10 +62,10 @@ workflow {
             local: true
         }
 
-    ZARRSMITH_CONVERSION(zarrsmith_inputs_ch.local)
+    CONVERSION(zarrsmith_inputs_ch.local)
 
     // the converted images, and the remote ones as they are (addresses, read in place)
-    ch_images = ZARRSMITH_CONVERSION.out.zarr.mix(zarrsmith_inputs_ch.remote)
+    ch_images = CONVERSION.out.zarr.mix(zarrsmith_inputs_ch.remote)
 
     // Stage 2: Cellpose. Own meta with only the keys the module reads, and its own
     // zarr_output so it never writes over the converted image.

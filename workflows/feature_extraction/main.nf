@@ -2,7 +2,7 @@
 
 nextflow.enable.dsl = 2
 
-include { ZARRSMITH_FEATURE_EXTRACTION } from '../../modules/local/zarrsmith_feature_extraction/main'
+include { FEATURE_EXTRACTION } from '../../modules/local/feature_extraction/main'
 
 workflow {
 
@@ -46,6 +46,6 @@ workflow {
             tuple(meta, intensity_zarr, labels_zarr)
         }
 
-    ZARRSMITH_FEATURE_EXTRACTION(feature_inputs_ch)
+    FEATURE_EXTRACTION(feature_inputs_ch)
 
 }

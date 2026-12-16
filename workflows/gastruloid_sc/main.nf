@@ -7,15 +7,15 @@ nextflow.enable.dsl = 2
 // features, size filter, population classification and medial-sheet shape; the per-sample
 // summaries are merged into experiment-level tables at the end. See README.md.
 
-include { ZARRSMITH_CONVERSION         } from '../../modules/local/zarrsmith_conversion/main'
-include { ZARRSMITH_CHROMATIC_SHIFT    } from '../../modules/local/zarrsmith_chromatic_shift/main'
-include { ZARRSMITH_RESAMPLE           } from '../../modules/local/zarrsmith_resample/main'
+include { CONVERSION         } from '../../modules/local/conversion/main'
+include { CHROMATIC_SHIFT    } from '../../modules/local/chromatic_shift/main'
+include { RESAMPLE           } from '../../modules/local/resample/main'
 include { TAPENADE_MASK                } from '../../modules/local/tapenade_mask/main'
 include { TAPENADE_LOCAL_CONTRAST      } from '../../modules/local/tapenade_local_contrast/main'
 include { TILED_CELLPOSE_SAM_ZARR      } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
 include { TAPENADE_INTENSITY_NORMALIZE } from '../../modules/local/tapenade_intensity_normalize/main'
-include { ZARRSMITH_FEATURE_EXTRACTION } from '../../modules/local/zarrsmith_feature_extraction/main'
-include { ZARRSMITH_FILTER             } from '../../modules/local/zarrsmith_filter/main'
+include { FEATURE_EXTRACTION } from '../../modules/local/feature_extraction/main'
+include { FILTER             } from '../../modules/local/filter/main'
 include { POPULATION_CLASSIFY          } from '../../modules/local/population_classify/main'
 include { MEDIAL_SHEET_SHAPE           } from '../../modules/local/medial_sheet_shape/main'
 
@@ -96,7 +96,7 @@ workflow {
             conversionColumns.collectEntries { key -> [(key): setting(row, key)] }.findAll { key, value -> value != null }
     }
 
-    ZARRSMITH_CONVERSION(ch_input.map { id, row, input -> tuple(conversionMeta(row), input) })
+    CONVERSION(ch_input.map { id, row, input -> tuple(conversionMeta(row), input) })
 
     // ---------------------------------------------------------------------------------------
     // 2. Chromatic shift correction along z (optional: chromatic_shift)
@@ -116,16 +116,16 @@ workflow {
         ]
     }
 
-    ch_converted = byId(ZARRSMITH_CONVERSION.out.zarr)
+    ch_converted = byId(CONVERSION.out.zarr)
         .join(ch_rows)
         .branch { id, zarr, row ->
             shift: boolSetting(row, 'chromatic_shift')
             as_is: true
         }
 
-    ZARRSMITH_CHROMATIC_SHIFT(ch_converted.shift.map { id, zarr, row -> tuple(chromaticMeta(row), zarr) })
+    CHROMATIC_SHIFT(ch_converted.shift.map { id, zarr, row -> tuple(chromaticMeta(row), zarr) })
 
-    ch_shifted = byId(ZARRSMITH_CHROMATIC_SHIFT.out.zarr)
+    ch_shifted = byId(CHROMATIC_SHIFT.out.zarr)
         .mix(ch_converted.as_is.map { id, zarr, row -> tuple(id, zarr) })
 
     // ---------------------------------------------------------------------------------------
@@ -148,10 +148,10 @@ workflow {
             as_is: true
         }
 
-    ZARRSMITH_RESAMPLE(ch_to_resample.resample.map { id, zarr, row -> tuple(resampleMeta(row), zarr) })
+    RESAMPLE(ch_to_resample.resample.map { id, zarr, row -> tuple(resampleMeta(row), zarr) })
 
     // The image every later step reads: resampled (or shifted, or converted).
-    ch_images = byId(ZARRSMITH_RESAMPLE.out.zarr)
+    ch_images = byId(RESAMPLE.out.zarr)
         .mix(ch_to_resample.as_is.map { id, zarr, row -> tuple(id, zarr) })
 
     // ---------------------------------------------------------------------------------------
@@ -282,7 +282,7 @@ workflow {
         ]
     }
 
-    ZARRSMITH_FEATURE_EXTRACTION(
+    FEATURE_EXTRACTION(
         ch_normalized.join(ch_labels).join(ch_rows).map { id, normalized, labels, row ->
             tuple(featuresMeta(row), normalized, labels)
         }
@@ -302,8 +302,8 @@ workflow {
         ]
     }
 
-    ZARRSMITH_FILTER(
-        ch_labels.join(byId(ZARRSMITH_FEATURE_EXTRACTION.out.csv)).join(ch_rows).map { id, labels, csv, row ->
+    FILTER(
+        ch_labels.join(byId(FEATURE_EXTRACTION.out.csv)).join(ch_rows).map { id, labels, csv, row ->
             tuple(filterMeta(row), labels, csv)
         }
     )
@@ -327,7 +327,7 @@ workflow {
     }
 
     POPULATION_CLASSIFY(
-        byId(ZARRSMITH_FILTER.out.zarr_csv).join(ch_rows).map { id, filtered_labels, filtered_csv, row ->
+        byId(FILTER.out.zarr_csv).join(ch_rows).map { id, filtered_labels, filtered_csv, row ->
             tuple(classifyMeta(row), filtered_csv, filtered_labels)
         }
     )

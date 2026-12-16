@@ -1,8 +1,10 @@
 # ORGANOIDCYTE_FEATURE_EXTRACTION
 
+Uses the [ZarrSmith](https://github.com/embl-mif/zarrsmith) library: its Python API (in `resources/usr/bin/extract_organoidcyte_features.py`).
+
 Measures every label of a label OME-Zarr against an intensity OME-Zarr with `skimage.measure.regionprops` (shape properties plus per-channel intensities) and writes one CSV row per label.
 
-It is an extended version of [`ZARRSMITH_FEATURE_EXTRACTION`](../zarrsmith_feature_extraction/README.md): it measures the same shape and intensity properties. It also measures, in every channel, the spread of each label's pixel intensities and how bright the label is compared with its local background (see [Additional features](#additional-features)).
+It is an extended version of [`FEATURE_EXTRACTION`](../feature_extraction/README.md): it measures the same shape and intensity properties. It also measures, in every channel, the spread of each label's pixel intensities and how bright the label is compared with its local background (see [Additional features](#additional-features)).
 
 ## Input
 | Name | Type | Description |
@@ -28,7 +30,7 @@ Shape properties are measured once per label:
 
 Intensity properties are measured once per channel in `meta.features_channels` (every channel by default):
 
-- `mean_intensity`, `min_intensity`, `max_intensity` (the same as `ZARRSMITH_FEATURE_EXTRACTION`).
+- `mean_intensity`, `min_intensity`, `max_intensity` (the same as `FEATURE_EXTRACTION`).
 - `std_intensity`, `cv_intensity`, the percentile columns and the background columns (new, see below).
 - Any `meta.features_extra_intensity_properties`.
 
@@ -36,7 +38,7 @@ Each intensity column gets a per-channel suffix: `<property>_ch<index>`, or `<pr
 
 ## Additional features
 
-`ZARRSMITH_FEATURE_EXTRACTION` does not compute these columns. They are added for every measured channel:
+`FEATURE_EXTRACTION` does not compute these columns. They are added for every measured channel:
 
 | Column | Description |
 | --- | --- |
@@ -48,7 +50,7 @@ Each intensity column gets a per-channel suffix: `<property>_ch<index>`, or `<pr
 | `sbr_intensity_<channel>` | Signal-to-background ratio: `mean_intensity / bg_median_intensity`. |
 | `snr_intensity_<channel>` | Signal-to-noise ratio: `(mean_intensity - bg_median_intensity) / bg_std_intensity`. |
 
-Percentiles are set with `meta.features_intensity_percentiles` (the `--intensity-percentiles` option of the script). Give values from 0 to 100, separated by `;`, `,` or whitespace, for example `5;25;50;75;95`. Duplicates are removed and the values are sorted. A decimal point in the column name becomes `_`: `2.5` gives `p2_5_intensity`. This keeps the name usable in `ZARRSMITH_FILTER` `property:min:max` expressions. A value outside 0–100 raises an error.
+Percentiles are set with `meta.features_intensity_percentiles` (the `--intensity-percentiles` option of the script). Give values from 0 to 100, separated by `;`, `,` or whitespace, for example `5;25;50;75;95`. Duplicates are removed and the values are sorted. A decimal point in the column name becomes `_`: `2.5` gives `p2_5_intensity`. This keeps the name usable in `FILTER` `property:min:max` expressions. A value outside 0–100 raises an error.
 
 A ratio whose denominator is `0` is written as empty (NaN), for example `cv_intensity` of a label whose mean is `0`.
 

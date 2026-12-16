@@ -6,7 +6,7 @@ process TILE_CONSTRUCTOR {
     // when a container engine is enabled (Apptainer on the EMBL cluster), otherwise the conda
     // environment in environment.yml. Conda is left out under a container engine: Nextflow would
     // otherwise build and activate the environment as well, since conda stays enabled for the
-    // conda-only modules (ZARRSMITH_CONVERSION).
+    // conda-only modules (CONVERSION).
     container (params.zarrsmith_conda ? null : params.zarrsmith_container)
     conda     ((workflow.containerEngine && !params.zarrsmith_conda) ? null : "${moduleDir}/environment.yml")
 
@@ -21,15 +21,12 @@ process TILE_CONSTRUCTOR {
     script:
     def image = image_uri ?: local_image
     def output_csv = "${meta.id}_tiles.csv"
-    def shellQuote = { value -> "'${value.toString().replace("'", "'\"'\"'")}'" }
-    def present = { value -> value != null && value.toString().trim() }
     // tile sizes per axis ("x=512;y=512"), and the part of the level to tile ("x=0:900;z=10:")
-    def tileSize = ['x', 'y', 'z'].findAll { present(meta["tile_size_${it}"]) }
+    def tileSize = ['x', 'y', 'z'].findAll { Utils.normalizeOptionalText(meta["tile_size_${it}"]) }
         .collect { "${it}=${meta["tile_size_${it}"]}" }.join(';')
-    def roi = ['x', 'y', 'z'].findAll { present(meta["${it}_min"]) || present(meta["${it}_max"]) }
-        .collect { "${it}=${present(meta["${it}_min"]) ? meta["${it}_min"] : ''}:${present(meta["${it}_max"]) ? meta["${it}_max"] : ''}" }
+    def roi = ['x', 'y', 'z'].findAll { Utils.normalizeOptionalText(meta["${it}_min"]) || Utils.normalizeOptionalText(meta["${it}_max"]) }
+        .collect { "${it}=${Utils.normalizeOptionalText(meta["${it}_min"]) ? meta["${it}_min"] : ''}:${Utils.normalizeOptionalText(meta["${it}_max"]) ? meta["${it}_max"] : ''}" }
         .join(';')
-    def optional = { flag, value -> present(value) ? "${flag} ${shellQuote(value)}" : "" }
     def storage_options = Utils.normalizeOptionalText(params.get('storage_options'))
     def storage_options_arg = Utils.storageOptionsArg(storage_options)
 
@@ -37,16 +34,16 @@ process TILE_CONSTRUCTOR {
     // (right/bottom/behind_dataset_id), in the voxels of --level unless --physical.
     """
     zarrsmith plan-tiles \\
-        -i ${shellQuote(image)} \\
+        -i ${Utils.shellQuote(image)} \\
         -oc ${output_csv} \\
-        -id ${shellQuote(meta.id)} \\
-        ${optional('-lv', meta.resolution_level)} \\
-        ${optional('-ts', tileSize)} \\
-        ${optional('-mtv', meta.max_tile_voxels)} \\
-        ${optional('-rs', meta.tile_resize)} \\
-        ${optional('-ov', meta.tile_overlap)} \\
-        ${optional('-ha', meta.halo)} \\
-        ${optional('-roi', roi)} \\
+        -id ${Utils.shellQuote(meta.id)} \\
+        ${Utils.optionalCliArg('-lv', meta.resolution_level, true)} \\
+        ${Utils.optionalCliArg('-ts', tileSize, true)} \\
+        ${Utils.optionalCliArg('-mtv', meta.max_tile_voxels, true)} \\
+        ${Utils.optionalCliArg('-rs', meta.tile_resize, true)} \\
+        ${Utils.optionalCliArg('-ov', meta.tile_overlap, true)} \\
+        ${Utils.optionalCliArg('-ha', meta.halo, true)} \\
+        ${Utils.optionalCliArg('-roi', roi, true)} \\
         ${meta.use_physical_units ? '-pu' : ''} \\
         ${storage_options_arg}
 
@@ -55,7 +52,7 @@ process TILE_CONSTRUCTOR {
 from zarrsmith.microscope_manager import ZarrManager
 md = ZarrManager(sys.argv[1], mode="r", **({"storage_options": json.loads(sys.argv[2])} if sys.argv[2] else {})).metadata
 axes = list(md["axes"])
-print(md["size"][0][axes.index("t")] if "t" in axes else 0)' ${shellQuote(image)} ${shellQuote(storage_options ?: '')})
+print(md["size"][0][axes.index("t")] if "t" in axes else 0)' ${Utils.shellQuote(image)} ${Utils.shellQuote(storage_options ?: '')})
     echo "Timepoints: \$SIZE_T"
     """
 

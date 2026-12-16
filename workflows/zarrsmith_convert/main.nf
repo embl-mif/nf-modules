@@ -2,7 +2,7 @@
 
 nextflow.enable.dsl=2
 
-include { ZARRSMITH_CONVERSION } from '../../modules/local/zarrsmith_conversion/main'
+include { CONVERSION } from '../../modules/local/conversion/main'
 
 
 workflow {
@@ -30,5 +30,5 @@ workflow {
             tuple(meta, input_dataset)
         }
 
-    ZARRSMITH_CONVERSION(zarrsmith_inputs_ch)
+    CONVERSION(zarrsmith_inputs_ch)
 }

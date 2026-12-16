@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ilastik tile worker of ILASTIK_ZARR: reads one tile of an OME-Zarr image (with a margin) per
 timepoint, runs an ilastik pixel-classification project on them, and writes the probabilities of
-the tile's core into an existing probability store (made by ZARRSMITH_ALLOCATE).
+the tile's core into an existing probability store (made by ALLOCATE).
 
 Runs in the ZarrSmith environment of the ilastik_zarrsmith image: ZarrSmith reads and writes the
 OME-Zarr stores (any NGFF version, zarr v2 or v3, sharded or not), and ilastik, which has its own
@@ -51,7 +51,7 @@ def output_level0(path):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--input-zarr", required=True, help="Raw OME-Zarr image")
-    p.add_argument("--output-zarr", required=True, help="Probability OME-Zarr made by ZARRSMITH_ALLOCATE")
+    p.add_argument("--output-zarr", required=True, help="Probability OME-Zarr made by ALLOCATE")
     p.add_argument("--project", required=True, help="ilastik project (.ilp)")
     p.add_argument("--ilastik-python", required=True, help="ilastik's own Python, e.g. /opt/ilastik-1.4.2-Linux/bin/python3")
     p.add_argument("--level", type=optional_int, default=0, help="Pyramid level of the tile bounds (only 0)")

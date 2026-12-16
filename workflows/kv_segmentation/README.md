@@ -24,22 +24,22 @@ The labels and features of every object, and the filtered ones, are both saved: 
 
 | # | Step | Module |
 | --- | --- | --- |
-| 1 | Convert the input to OME-Zarr, with a pyramid | `ZARRSMITH_CONVERSION` |
-| 2 | Resample to `pixel_size`, keeping the pyramid | `ZARRSMITH_RESAMPLE` as `RESAMPLE_IMAGE` |
+| 1 | Convert the input to OME-Zarr, with a pyramid | `CONVERSION` |
+| 2 | Resample to `pixel_size`, keeping the pyramid | `RESAMPLE` as `RESAMPLE_IMAGE` |
 | 3a | Tiled Cellpose-SAM on the nuclei channel (DAPI) | `TILED_CELLPOSE_SAM_ZARR` as `TILED_NUCLEI` |
 | 3b | Tiled Cellpose-SAM on the cells channel (phalloidin) | `TILED_CELLPOSE_SAM_ZARR` as `TILED_CELLS` |
-| 4a | Nuclei labels to `pixel_size` | `ZARRSMITH_RESAMPLE` as `RESAMPLE_NUCLEI_LABELS` |
-| 4b | Cell labels to `pixel_size` | `ZARRSMITH_RESAMPLE` as `RESAMPLE_CELLS_LABELS` |
-| 4c | Rebuild the nuclei labels pyramid | `ZARRSMITH_PYRAMID` as `PYRAMID_NUCLEI_LABELS` |
-| 4d | Rebuild the cell labels pyramid | `ZARRSMITH_PYRAMID` as `PYRAMID_CELLS_LABELS` |
-| 5a | Measure every nucleus against every channel | `ZARRSMITH_FEATURE_EXTRACTION` as `FEATURES_NUCLEI` |
-| 5b | Measure every cell against every channel | `ZARRSMITH_FEATURE_EXTRACTION` as `FEATURES_CELLS` |
-| 6a | Drop the nuclei touching the image border | `ZARRSMITH_FILTER` as `BORDER_NUCLEI` |
-| 6b | Drop the cells touching the image border | `ZARRSMITH_FILTER` as `BORDER_CELLS` |
+| 4a | Nuclei labels to `pixel_size` | `RESAMPLE` as `RESAMPLE_NUCLEI_LABELS` |
+| 4b | Cell labels to `pixel_size` | `RESAMPLE` as `RESAMPLE_CELLS_LABELS` |
+| 4c | Rebuild the nuclei labels pyramid | `PYRAMID` as `PYRAMID_NUCLEI_LABELS` |
+| 4d | Rebuild the cell labels pyramid | `PYRAMID` as `PYRAMID_CELLS_LABELS` |
+| 5a | Measure every nucleus against every channel | `FEATURE_EXTRACTION` as `FEATURES_NUCLEI` |
+| 5b | Measure every cell against every channel | `FEATURE_EXTRACTION` as `FEATURES_CELLS` |
+| 6a | Drop the nuclei touching the image border | `FILTER` as `BORDER_NUCLEI` |
+| 6b | Drop the cells touching the image border | `FILTER` as `BORDER_CELLS` |
 
 `TILED_CELLPOSE_SAM_ZARR` plans the tiles (`TILE_CONSTRUCTOR`), runs Cellpose on each, merges the
 objects cut by a tile edge (`LOCAL_LABEL_MATCHER`, `LABEL_SOLVER`) and fuses the tiles
-(`ZARRSMITH_FUSE_LABELS`). A 40x confocal stack fits in one tile.
+(`FUSE_LABELS`). A 40x confocal stack fits in one tile.
 
 The 0.8 µm labels go to 0.4 µm by resampling. `zarrsmith pyramid` only builds the coarser
 levels from a finer one, so it cannot fill level 0 of a store allocated from the image. The
@@ -200,12 +200,12 @@ Pass `--cellpose_model_path` with a shared copy of the Cellpose-SAM weights (`cp
 
 These steps skip their work when their saved output already exists, even with new settings:
 
-- `ZARRSMITH_CONVERSION`, when the converted OME-Zarr exists (only if `output` is set).
+- `CONVERSION`, when the converted OME-Zarr exists (only if `output` is set).
 - `RESAMPLE_IMAGE`, when the saved image exists: delete it after changing `pixel_size`,
   `num_levels` or `downscale_factor`.
 - `RESAMPLE_<SEG>_LABELS`, when the `_all_` labels exist.
-- `ZARRSMITH_FEATURE_EXTRACTION`, when the `_all_` feature table exists.
-- `ZARRSMITH_FILTER`, when the `_filt_` labels exist.
+- `FEATURE_EXTRACTION`, when the `_all_` feature table exists.
+- `FILTER`, when the `_filt_` labels exist.
 
 After changing a Cellpose setting, delete the `_all_` and `_filt_` labels and tables of that
 segmentation first.

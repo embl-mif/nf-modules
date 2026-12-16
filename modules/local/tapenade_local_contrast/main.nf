@@ -31,19 +31,16 @@ process TAPENADE_LOCAL_CONTRAST {
         value.toString().trim() &&
         !['-1', 'none', 'null', 'nan'].contains(value.toString().trim().toLowerCase())
     }
-    def shellQuote = { value ->
-        "'${value.toString().replace("'", "'\"'\"'")}'"
-    }
 
     // The channel to enhance, by name or index; a channel called DAPI unless the row says otherwise.
     def channel = isPresent(meta.contrast_channel) ? meta.contrast_channel.toString().trim() : 'DAPI'
 
     def commandParts = [
         'tapenade_local_contrast.py',
-        '--input', shellQuote(input_zarr),
-        '--mask', shellQuote(mask_zarr),
-        '--output', shellQuote(output_zarr),
-        '--channel', shellQuote(channel)
+        '--input', Utils.shellQuote(input_zarr),
+        '--mask', Utils.shellQuote(mask_zarr),
+        '--output', Utils.shellQuote(output_zarr),
+        '--channel', Utils.shellQuote(channel)
     ]
 
     [
@@ -54,18 +51,18 @@ process TAPENADE_LOCAL_CONTRAST {
         contrast_suffix           : '--suffix'
     ].each { key, option ->
         if (isPresent(meta[key])) {
-            commandParts.addAll([option, shellQuote(meta[key].toString().trim())])
+            commandParts.addAll([option, Utils.shellQuote(meta[key].toString().trim())])
         }
     }
 
     def command = commandParts.join(' ')
 
     """
-    mkdir -p "\$(dirname ${shellQuote(output_zarr)})"
+    mkdir -p "\$(dirname ${Utils.shellQuote(output_zarr)})"
 
     ${command} ${args}
 
-    if [ ! -e ${shellQuote(output_zarr)}/zarr.json ] && [ ! -e ${shellQuote(output_zarr)}/.zgroup ]; then
+    if [ ! -e ${Utils.shellQuote(output_zarr)}/zarr.json ] && [ ! -e ${Utils.shellQuote(output_zarr)}/.zgroup ]; then
         echo "ERROR: expected zarr store not found: ${output_zarr}" >&2
         exit 1
     fi

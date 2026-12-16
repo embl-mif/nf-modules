@@ -7,7 +7,7 @@ nextflow.enable.dsl = 2
 // (resampled) image. See README.md.
 
 include { PREPARE_IMAGES                  } from '../../subworkflows/local/prepare_images/main'
-include { ZARRSMITH_RESAMPLE              } from '../../modules/local/zarrsmith_resample/main'
+include { RESAMPLE              } from '../../modules/local/resample/main'
 include { TILED_CELLPOSE_SAM_ZARR         } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
 include { ORGANOIDCYTE_FEATURE_EXTRACTION } from '../../modules/local/organoidcyte_feature_extraction/main'
 
@@ -57,13 +57,13 @@ workflow {
             as_is: true
         }
 
-    ZARRSMITH_RESAMPLE(ch_to_resample.resample.map { id, zarr, row ->
+    RESAMPLE(ch_to_resample.resample.map { id, zarr, row ->
         def (localImage, imageUri) = Utils.splitImageInput(zarr, noImageSentinel)
         tuple(resampleMeta(row) + [input_uri: imageUri], localImage)
     })
 
     // The image every later step reads: resampled, or converted.
-    ch_images = byId(ZARRSMITH_RESAMPLE.out.zarr)
+    ch_images = byId(RESAMPLE.out.zarr)
         .mix(ch_to_resample.as_is.map { id, zarr, row -> tuple(id, zarr) })
 
     // ---------------------------------------------------------------------------------------

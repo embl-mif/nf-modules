@@ -1,8 +1,10 @@
 # POPULATION_CLASSIFY
 
+Uses the [ZarrSmith](https://github.com/embl-mif/zarrsmith) library: its Python API (in `resources/usr/bin/population_classify.py`).
+
 Classifies the cells of one sample into populations by their mean intensity in one or more
-channels, from the per-cell features CSV of `ZARRSMITH_FEATURE_EXTRACTION` (usually filtered by
-`ZARRSMITH_FILTER`), and paints the populations into label images.
+channels, from the per-cell features CSV of `FEATURE_EXTRACTION` (usually filtered by
+`FILTER`), and paints the populations into label images.
 
 For every classified channel (its `mean_intensity_ch<i>_<name>` column):
 
@@ -77,7 +79,7 @@ filtered features and labels:
 ```nextflow
 include { POPULATION_CLASSIFY } from '../../modules/local/population_classify/main'
 
-classify_in = ZARRSMITH_FILTER.out.zarr_csv.map { meta, labels, csv ->
+classify_in = FILTER.out.zarr_csv.map { meta, labels, csv ->
     tuple(meta + [classify_channels: 'C1_blurred;C2', classify_methods: 'multiotsu;triangle',
                   cells_output: meta.populations_csv, summary_output: meta.populations_summary,
                   settings_output: meta.populations_settings, populations_dir: meta.populations_dir],

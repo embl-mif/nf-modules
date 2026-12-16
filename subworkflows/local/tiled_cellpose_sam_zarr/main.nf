@@ -2,9 +2,9 @@ include { TILE_CONSTRUCTOR      } from '../../../modules/local/tileconstructor/m
 include { CELLPOSE_SAM_ZARR_MIF } from '../../../modules/local/cellpose_sam_zarr_mif/main'
 include { LOCAL_LABEL_MATCHER   } from '../../../modules/local/local_label_matcher/main'
 include { LABEL_SOLVER          } from '../../../modules/local/label_solver/main'
-include { ZARRSMITH_FUSE_LABELS as ZARRSMITH_FUSE_LABELS_ALLOCATE } from '../../../modules/local/zarrsmith_fuse_labels/main'
-include { ZARRSMITH_FUSE_LABELS as ZARRSMITH_FUSE_LABELS_WRITE    } from '../../../modules/local/zarrsmith_fuse_labels/main'
-include { ZARRSMITH_PYRAMID                                       } from '../../../modules/local/zarrsmith_pyramid/main'
+include { FUSE_LABELS as FUSE_LABELS_ALLOCATE } from '../../../modules/local/fuse_labels/main'
+include { FUSE_LABELS as FUSE_LABELS_WRITE    } from '../../../modules/local/fuse_labels/main'
+include { PYRAMID                                       } from '../../../modules/local/pyramid/main'
 
 /*
  * Segments images tile by tile with Cellpose-SAM and merges the tiles into one label OME-Zarr per image.
@@ -222,12 +222,12 @@ workflow TILED_CELLPOSE_SAM_ZARR {
             tuple(srcId, mergedMeta, labels, rows, localImage, imageUri)
         }
 
-    ZARRSMITH_FUSE_LABELS_ALLOCATE(
+    FUSE_LABELS_ALLOCATE(
         ch_fuse_base.map { srcId, meta, labels, rows, localImage, imageUri ->
             tuple(meta + [fuse_step: 'allocate'], labels, rows, noMapping, localImage, imageUri)
         }
     )
-    ch_versions = ch_versions.mix(ZARRSMITH_FUSE_LABELS_ALLOCATE.out.versions)
+    ch_versions = ch_versions.mix(FUSE_LABELS_ALLOCATE.out.versions)
 
     // The mappings of one batch of timepoints (one mapping without a t axis).
     ch_batch_mappings = LABEL_SOLVER.out.global_mapping
@@ -240,7 +240,7 @@ workflow TILED_CELLPOSE_SAM_ZARR {
 
     // One write job per batch of timepoints and share of the regions, once the output is allocated.
     ch_write = ch_fuse_base
-        .join( ZARRSMITH_FUSE_LABELS_ALLOCATE.out.zarr.map { meta, _zarr -> tuple(meta.id.toString(), true) } )
+        .join( FUSE_LABELS_ALLOCATE.out.zarr.map { meta, _zarr -> tuple(meta.id.toString(), true) } )
         .combine( ch_batch_mappings, by: 0 )
         .flatMap { srcId, meta, labels, rows, localImage, imageUri, _allocated, tMin, tMax, jsons ->
             def shares = meta.fuse_shares as int
@@ -254,23 +254,23 @@ workflow TILED_CELLPOSE_SAM_ZARR {
             }
         }
 
-    ZARRSMITH_FUSE_LABELS_WRITE(ch_write)
-    ch_versions = ch_versions.mix(ZARRSMITH_FUSE_LABELS_WRITE.out.versions)
+    FUSE_LABELS_WRITE(ch_write)
+    ch_versions = ch_versions.mix(FUSE_LABELS_WRITE.out.versions)
 
-    // The pyramid, once every batch and share of the image is written: ZARRSMITH_PYRAMID on the label
+    // The pyramid, once every batch and share of the image is written: PYRAMID on the label
     // image itself (meta.zarr_output, absolute), so ZarrSmith also checks the write jobs' records and
     // refuses while one is missing. An empty method: the one recorded at allocation (nearest for labels).
-    ch_pyramid = ZARRSMITH_FUSE_LABELS_WRITE.out.zarr
+    ch_pyramid = FUSE_LABELS_WRITE.out.zarr
         .map { meta, zarr -> tuple(groupKey(meta.id.toString(), (meta.n_batches as int) * (meta.fuse_shares as int)), meta, zarr) }
         .groupTuple()
         .map { _key, metas, zarrs ->
             tuple(metas[0].findAll { k, v -> !(k in ['fuse_step', 'timepoints', 'write_regions']) }, zarrs[0], '')
         }
 
-    ZARRSMITH_PYRAMID(ch_pyramid)
-    ch_versions = ch_versions.mix(ZARRSMITH_PYRAMID.out.versions)
+    PYRAMID(ch_pyramid)
+    ch_versions = ch_versions.mix(PYRAMID.out.versions)
 
     emit:
-    labels   = ZARRSMITH_PYRAMID.out.zarr
+    labels   = PYRAMID.out.zarr
     versions = ch_versions
 }

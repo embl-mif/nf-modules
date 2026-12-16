@@ -39,7 +39,7 @@ process RUN_ULTRACK {
     // working regardless of which specific sentinel name the caller used.
     // Resolving back to plain labels_zarr/foreground_zarr/etc. here keeps
     // every arg line below completely unchanged.
-    def resolveZarr = { localPath, uri -> uri ?: (!localPath.name.startsWith('NO_') ? localPath.toString() : null) }
+    def resolveZarr = { localPath, uri -> uri ?: (!Utils.isPlaceholder(localPath) ? localPath.toString() : null) }
     def labels_zarr     = resolveZarr(local_labels_zarr, labels_zarr_uri)
     def foreground_zarr = resolveZarr(local_foreground_zarr, foreground_zarr_uri)
     def contours_zarr   = resolveZarr(local_contours_zarr, contours_zarr_uri)

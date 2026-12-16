@@ -18,7 +18,7 @@ set -euo pipefail
 export PATH="$HOME/bin:$PATH"
 unset NXF_VER
 
-# Nextflow builds the conda environments (e.g. ZARRSMITH_CONVERSION's) with the conda executable.
+# Nextflow builds the conda environments (e.g. CONVERSION's) with the conda executable.
 # `conda init` only defines a shell function, which Nextflow can't use: without this the task fails
 # with "conda: command not found". condabin holds conda alone, not base's python.
 export PATH="$PATH:/opt/miniconda3/condabin"

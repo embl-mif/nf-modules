@@ -2,8 +2,8 @@
 
 nextflow.enable.dsl = 2
 
-include { ZARRSMITH_CONVERSION  } from '../../modules/local/zarrsmith_conversion/main'
-include { ZARRSMITH_MIP         } from '../../modules/local/zarrsmith_mip/main'
+include { CONVERSION  } from '../../modules/local/conversion/main'
+include { MIP         } from '../../modules/local/mip/main'
 include { CELLPOSE_SAM_ZARR_MIF } from '../../modules/local/cellpose_sam_zarr_mif/main'
 
 
@@ -67,13 +67,13 @@ workflow {
             local: true
         }
 
-    ZARRSMITH_CONVERSION(zarrsmith_inputs_ch.local)
+    CONVERSION(zarrsmith_inputs_ch.local)
 
     // the converted images, and the remote ones as they are (addresses, read in place)
-    ch_images = ZARRSMITH_CONVERSION.out.zarr.mix(zarrsmith_inputs_ch.remote)
+    ch_images = CONVERSION.out.zarr.mix(zarrsmith_inputs_ch.remote)
 
     // Stage 2: MIP writes its own store.
-    ZARRSMITH_MIP(
+    MIP(
         ch_images.map { meta, zarr_path ->
             def (local_image, image_uri) = Utils.splitImageInput(zarr_path, file("${repoRootDir}/assets/NO_FILE"))
             tuple(meta + [zarr_output: meta.mip_output, input_uri: image_uri], local_image)
@@ -82,7 +82,7 @@ workflow {
 
     // Stage 3: Cellpose. Own meta with only the keys the module reads, and
     // zarr_output set to the labels path.
-    ch_cellpose_inputs = ZARRSMITH_MIP.out.zarr
+    ch_cellpose_inputs = MIP.out.zarr
         .map { meta, zarr_path ->
             def (local_image, image_uri) = Utils.splitImageInput(
                 zarr_path,

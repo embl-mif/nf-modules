@@ -10,18 +10,18 @@ nextflow.enable.dsl = 2
 // the voxel size and pyramid of the image, measured, and the objects touching the image border
 // are dropped. Both the labels of every object and the filtered ones are saved. See README.md.
 
-include { ZARRSMITH_CONVERSION                            } from '../../modules/local/zarrsmith_conversion/main'
-include { ZARRSMITH_RESAMPLE as RESAMPLE_IMAGE            } from '../../modules/local/zarrsmith_resample/main'
+include { CONVERSION                            } from '../../modules/local/conversion/main'
+include { RESAMPLE as RESAMPLE_IMAGE            } from '../../modules/local/resample/main'
 include { TILED_CELLPOSE_SAM_ZARR as TILED_NUCLEI         } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
 include { TILED_CELLPOSE_SAM_ZARR as TILED_CELLS          } from '../../subworkflows/local/tiled_cellpose_sam_zarr/main'
-include { ZARRSMITH_RESAMPLE as RESAMPLE_NUCLEI_LABELS    } from '../../modules/local/zarrsmith_resample/main'
-include { ZARRSMITH_RESAMPLE as RESAMPLE_CELLS_LABELS     } from '../../modules/local/zarrsmith_resample/main'
-include { ZARRSMITH_PYRAMID as PYRAMID_NUCLEI_LABELS      } from '../../modules/local/zarrsmith_pyramid/main'
-include { ZARRSMITH_PYRAMID as PYRAMID_CELLS_LABELS       } from '../../modules/local/zarrsmith_pyramid/main'
-include { ZARRSMITH_FEATURE_EXTRACTION as FEATURES_NUCLEI } from '../../modules/local/zarrsmith_feature_extraction/main'
-include { ZARRSMITH_FEATURE_EXTRACTION as FEATURES_CELLS  } from '../../modules/local/zarrsmith_feature_extraction/main'
-include { ZARRSMITH_FILTER as BORDER_NUCLEI               } from '../../modules/local/zarrsmith_filter/main'
-include { ZARRSMITH_FILTER as BORDER_CELLS                } from '../../modules/local/zarrsmith_filter/main'
+include { RESAMPLE as RESAMPLE_NUCLEI_LABELS    } from '../../modules/local/resample/main'
+include { RESAMPLE as RESAMPLE_CELLS_LABELS     } from '../../modules/local/resample/main'
+include { PYRAMID as PYRAMID_NUCLEI_LABELS      } from '../../modules/local/pyramid/main'
+include { PYRAMID as PYRAMID_CELLS_LABELS       } from '../../modules/local/pyramid/main'
+include { FEATURE_EXTRACTION as FEATURES_NUCLEI } from '../../modules/local/feature_extraction/main'
+include { FEATURE_EXTRACTION as FEATURES_CELLS  } from '../../modules/local/feature_extraction/main'
+include { FILTER as BORDER_NUCLEI               } from '../../modules/local/filter/main'
+include { FILTER as BORDER_CELLS                } from '../../modules/local/filter/main'
 
 workflow {
     def outdir = file(params.outdir).toString()
@@ -91,7 +91,7 @@ workflow {
             conversionColumns.collectEntries { key -> [(key): setting(row, key)] }.findAll { key, value -> value != null }
     }
 
-    ZARRSMITH_CONVERSION(ch_input.map { id, row, input -> tuple(conversionMeta(row), input) })
+    CONVERSION(ch_input.map { id, row, input -> tuple(conversionMeta(row), input) })
 
     // ---------------------------------------------------------------------------------------
     // 2. One resampling of the full-resolution image to isotropic voxels (pixel_size). zarrsmith
@@ -110,7 +110,7 @@ workflow {
         ]
     }
 
-    RESAMPLE_IMAGE(byId(ZARRSMITH_CONVERSION.out.zarr).join(ch_rows).map { id, zarr, row -> tuple(resampleMeta(row), zarr) })
+    RESAMPLE_IMAGE(byId(CONVERSION.out.zarr).join(ch_rows).map { id, zarr, row -> tuple(resampleMeta(row), zarr) })
 
     // [id, image, row]: the saved image, with its pyramid
     ch_images = byId(RESAMPLE_IMAGE.out.zarr).join(ch_rows)

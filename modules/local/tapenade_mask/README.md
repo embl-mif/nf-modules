@@ -1,5 +1,7 @@
 # TAPENADE_MASK
 
+Uses the [ZarrSmith](https://github.com/embl-mif/zarrsmith) library: its Python API (in `resources/usr/bin/tapenade_mask.py`).
+
 Computes a foreground (tissue) mask of one channel of an OME-Zarr image with
 [tapenade](https://github.com/GuignardLab/tapenade)'s `compute_mask`, and writes it as a `uint8`
 label OME-Zarr (1 = mask, 0 = background). The channel is picked by name or index, and defaults

@@ -8,7 +8,7 @@
 A commit is installed with pip from GitHub (`zarrsmith[...] @ git+https://...@<commit>`), so it must
 be pushed first, and `git` is added to the environment for pip. Give the full commit, or a short one
 that the zarrsmith clone next to this repository (--zarrsmith-repo) can expand. Each module keeps its
-extras (`readers` for ZARRSMITH_CONVERSION). Nextflow builds a new environment when a file changes, so
+extras (`readers` for CONVERSION). Nextflow builds a new environment when a file changes, so
 a new commit gives new environments and the old ones stay in the conda cache.
 
 Only modules/*/environment.yml files with a `- zarrsmith...` pip line are changed. The images are

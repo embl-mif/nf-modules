@@ -19,9 +19,11 @@ after 0.7.0.
 
 ## Steps
 
-1. `ZARRSMITH_CONVERSION` – convert the input to OME-Zarr (`zarrsmith convert`). Skipped
-   if the store already exists, and for a remote OME-Zarr input.
-2. `ZARRSMITH_RESAMPLE` – write a local copy of the converted (or remote) OME-Zarr with
+1. `PREPARE_IMAGES` (subworkflow) – an OME-Zarr input is used as it is, after a check of
+   its metadata; other inputs are converted by `CONVERSION` (`zarrsmith convert`),
+   as in [organoid_cyte](../organoid_cyte/README.md#1-conversion-zarrsmith-convert). A
+   remote OME-Zarr input is never converted.
+2. `RESAMPLE` – write a local copy of the converted (or remote) OME-Zarr with
    the new pixel size (`zarrsmith resample`). Only for rows with a `pixel_size` (or with
    `--pixel_size` set). Skipped if the store already exists.
 3. `TILED_CELLPOSE_SAM_ZARR` (subworkflow) – segment the image tile by tile with
@@ -33,7 +35,7 @@ after 0.7.0.
 4. `ORGANOIDCYTE_FEATURE_EXTRACTION` – measure the labels against the (resampled) image
    and write a features CSV.
 
-![resample_organoid_cyte, per dataset: the input CSV gives one dataset per row. A remote OME-Zarr image is read in place; any other input is converted by ZARRSMITH_CONVERSION. When a pixel size is given, ZARRSMITH_RESAMPLE writes a resampled OME-Zarr image; otherwise the image is used as it is. That image goes to the TILED_CELLPOSE_SAM_ZARR subworkflow, which returns one label image. ORGANOIDCYTE_FEATURE_EXTRACTION measures the label image against the intensities of the image that was segmented and writes the features CSV.](workflow.png)
+![resample_organoid_cyte, per dataset: the input CSV gives one dataset per row. A remote OME-Zarr image is read in place; any other input is converted by CONVERSION. When a pixel size is given, RESAMPLE writes a resampled OME-Zarr image; otherwise the image is used as it is. That image goes to the TILED_CELLPOSE_SAM_ZARR subworkflow, which returns one label image. ORGANOIDCYTE_FEATURE_EXTRACTION measures the label image against the intensities of the image that was segmented and writes the features CSV.](workflow.png)
 
 Large cubes are whole OME-Zarr images; the box with double side bars is the subworkflow, drawn in detail in its [README](../../subworkflows/local/tiled_cellpose_sam_zarr/README.md). Datasets run in parallel. `workflow.png` is rendered from `workflow.mmd` with the [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) (`mmdc -i workflow.mmd -o workflow.png --size 3000 -b white`), then scaled to 60 %.
 
@@ -59,8 +61,9 @@ must be an **absolute** path, or blank to use the default.
 Same columns as [organoid_cyte](../organoid_cyte/README.md#1-conversion-zarrsmith-convert):
 `output`, `microscope`, `chunk_size`, `max_size(MB)`, `scene_index`, `zarr_format`,
 `num_levels`, `downscale_factor`, `subset`, `channel_names`, `channel_colors`,
-`shards`, `shard_target_mb`, `shard_exclude_axes`, `num_workers`, `drop_singleton`.
-`output` defaults to `<dataset_id>.ome.zarr` in the work dir.
+`shards`, `shard_target_mb`, `shard_exclude_axes`, `num_workers`, `drop_singleton`, and
+`convert`. `output` defaults to `<dataset_id>.ome.zarr` in the work dir. An OME-Zarr input
+is used as it is unless its row sets a column that changes the data, as in organoid_cyte.
 
 ### 2. Resampling (`zarrsmith resample`)
 
@@ -76,7 +79,7 @@ Same columns as [organoid_cyte](../organoid_cyte/README.md#1-conversion-zarrsmit
 
 The copy keeps the compression and number of levels of the converted image. Images
 use linear interpolation with anti-aliasing on shrinking axes; labels use nearest
-neighbour. See [ZARRSMITH_RESAMPLE](../../modules/local/zarrsmith_resample/README.md).
+neighbour. See [RESAMPLE](../../modules/local/resample/README.md).
 
 ### 3. Tiled Cellpose-SAM segmentation
 

@@ -6,7 +6,7 @@ process MEDIAL_SHEET_SHAPE {
     // numpy + scipy + ZarrSmith 0.7.1 (core): the image params.zarrsmith_container
     // (conf/modules.config) when a container engine is enabled (Apptainer on the EMBL cluster),
     // otherwise the conda environment in environment.yml, the same file as the other ZarrSmith
-    // modules. Conda is left out under a container engine (see ZARRSMITH_RESAMPLE).
+    // modules. Conda is left out under a container engine (see RESAMPLE).
     container (params.zarrsmith_conda ? null : params.zarrsmith_container)
     conda     ((workflow.containerEngine && !params.zarrsmith_conda) ? null : "${moduleDir}/environment.yml")
 
@@ -34,15 +34,12 @@ process MEDIAL_SHEET_SHAPE {
         value.toString().trim() &&
         !['-1', 'none', 'null', 'nan'].contains(value.toString().trim().toLowerCase())
     }
-    def shellQuote = { value ->
-        "'${value.toString().replace("'", "'\"'\"'")}'"
-    }
 
     def commandParts = [
         'medial_sheet_shape.py',
-        '--mask', shellQuote(mask_zarr),
-        '--id', shellQuote(meta.id),
-        '--output', shellQuote(output_csv)
+        '--mask', Utils.shellQuote(mask_zarr),
+        '--id', Utils.shellQuote(meta.id),
+        '--output', Utils.shellQuote(output_csv)
     ]
     [
         medial_resolution_level       : '--level',
@@ -56,7 +53,7 @@ process MEDIAL_SHEET_SHAPE {
         medial_fill_footprint_holes   : '--fill_footprint_holes'
     ].each { key, option ->
         if (isPresent(meta[key])) {
-            commandParts.addAll([option, shellQuote(meta[key].toString().trim())])
+            commandParts.addAll([option, Utils.shellQuote(meta[key].toString().trim())])
         }
     }
 

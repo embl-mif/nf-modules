@@ -216,20 +216,20 @@ Three subworkflows write one OME-Zarr image from many jobs, in the same three st
 
 | Subworkflow | Allocate | Parallel writes | Pyramid |
 | --- | --- | --- | --- |
-| [tiled_cellpose_sam_zarr](subworkflows/local/tiled_cellpose_sam_zarr/README.md) | `ZARRSMITH_FUSE_LABELS_ALLOCATE` (`zarrsmith fuse-labels --allocate_only`: the grid of the tiles) | `ZARRSMITH_FUSE_LABELS_WRITE`, per timeframe batch × share | `ZARRSMITH_PYRAMID` |
-| `ilastik_zarr_pipeline` | `ZARRSMITH_ALLOCATE` (`zarrsmith allocate`: the grid of the raw image) | `ILASTIK_ZARR`, per tile | `ZARRSMITH_PYRAMID` |
-| `ultrack_zarr_pipeline` | `ZARRSMITH_ALLOCATE` | `RUN_ULTRACK` | `ZARRSMITH_PYRAMID` |
+| [tiled_cellpose_sam_zarr](subworkflows/local/tiled_cellpose_sam_zarr/README.md) | `FUSE_LABELS_ALLOCATE` (`zarrsmith fuse-labels --allocate_only`: the grid of the tiles) | `FUSE_LABELS_WRITE`, per timeframe batch × share | `PYRAMID` |
+| `ilastik_zarr_pipeline` | `ALLOCATE` (`zarrsmith allocate`: the grid of the raw image) | `ILASTIK_ZARR`, per tile | `PYRAMID` |
+| `ultrack_zarr_pipeline` | `ALLOCATE` | `RUN_ULTRACK` | `PYRAMID` |
 
 They share these conventions, which a new pipeline of this kind should follow:
 
 - **One output path for every job:** `meta.zarr_output` is the absolute path of the image,
-  on a filesystem every job sees. Writers write there directly, and `ZARRSMITH_PYRAMID`
+  on a filesystem every job sees. Writers write there directly, and `PYRAMID`
   uses it rather than a staged link, so ZarrSmith finds its records of the write jobs
   next to the image (`<name>.write_regions/`) and refuses to build the pyramid while one is
   missing.
 - **Writes never share a file:** each job writes whole write blocks (shards, or chunks on
   zarr v2). For tiles, allocate with `meta.write_block` set to the tile stride (tile size
-  minus overlap), so every tile's core is whole blocks (`ZARRSMITH_ALLOCATE`); the fusion
+  minus overlap), so every tile's core is whole blocks (`ALLOCATE`); the fusion
   writes whole regions of its own.
 - **Each image waits for its own jobs only:** group the write outputs per image with
   `groupKey(meta.id, <number of jobs of that image>)` before the pyramid, not with a plain
@@ -354,7 +354,7 @@ Their conda environment is left out when a container engine runs: conda stays en
 cluster for the conda-only modules, and Nextflow would otherwise build and activate it as well.
 Nextflow does not fall back to conda when an image cannot be pulled: the task fails.
 
-`ZARRSMITH_CONVERSION` always uses its conda environment: the published ZarrSmith image holds the
+`CONVERSION` always uses its conda environment: the published ZarrSmith image holds the
 core only, without the microscope readers it needs. The image names are set in
 [conf/modules.config](conf/modules.config).
 
@@ -389,7 +389,7 @@ The commit must be pushed: pip installs it from GitHub (`zarrsmith @ git+https:/
 script adds `git` to the environments for that. A short commit is expanded with the zarrsmith clone
 next to this repository. Nextflow builds new environments when the files change.
 
-The conda-only modules (`ZARRSMITH_CONVERSION`, the tapenade modules) always use these environments.
+The conda-only modules (`CONVERSION`, the tapenade modules) always use these environments.
 The other ZarrSmith modules, `TILE_CONSTRUCTOR` and `CELLPOSE_SAM_ZARR_MIF` use their image when
 Apptainer is enabled (on the cluster and on ba-training); add `--zarrsmith_conda` to run them in their
 conda environment instead. Label stitching, ilastik and Ultrack keep their images.
@@ -432,8 +432,8 @@ See [containers/readme.md](containers/readme.md) to add or update a container.
    block (copy an existing one).
 2. Reuse modules from `modules/local/` and subworkflows from
    `subworkflows/local/`. Add a new module with its own `README.md` if needed.
-3. Read the CSV with `PREPARE_IMAGES` (subworkflows/local/prepare_images: conversion, remote
-   OME-Zarr read in place) and the helpers in `lib/Utils.groovy` (`Utils.setting` for a row's
+3. Read the CSV with `PREPARE_IMAGES` (subworkflows/local/prepare_images: OME-Zarr inputs used
+   as they are after a metadata check, other inputs converted, remote OME-Zarr read in place) and the helpers in `lib/Utils.groovy` (`Utils.setting` for a row's
    settings, `Utils.resolveOutput` for output columns) so the conventions above hold.
 4. Add an nf-test stub test under `tests/workflows/<name>/` (see [tests/README.md](tests/README.md)).
 5. Add a `README.md` (CSV columns, parameters, how to run) and a
