@@ -32,7 +32,7 @@ nextflow_pipeline {
             assert tasks('CONVERSION').size() == 1                    // the unreadable one only
             assert tasks('CONVERSION')[0].name.contains('(local)')
             assert tasks('TILE_CONSTRUCTOR').size() == 3
-            assert tasks('CELLPOSE_SAM_ZARR_MIF').size() == 6
+            assert tasks('CELLPOSE_SAM').size() == 6
             assert tasks('ORGANOIDCYTE_FEATURE_EXTRACTION').size() == 3
 
             def features = { id -> path("$outputDir/measurements/${id}_features.csv").readLines()[1].split(',') }

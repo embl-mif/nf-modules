@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """Segment an OME-Zarr image (or one region of it) with Cellpose-SAM and write the
-labels as an OME-Zarr label image (CELLPOSE_SAM_ZARR_MIF).
+labels as an OME-Zarr label image (CELLPOSE_SAM).
 
 Reading and writing go through ZarrSmith:
 

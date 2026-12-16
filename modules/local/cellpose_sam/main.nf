@@ -1,4 +1,4 @@
-process CELLPOSE_SAM_ZARR_MIF {
+process CELLPOSE_SAM {
     tag "$meta.id"
     label "process_high"
     label "gpu"

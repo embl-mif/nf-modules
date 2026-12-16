@@ -1,4 +1,6 @@
-# CELLPOSE_SAM_ZARR_MIF
+# CELLPOSE_SAM
+
+Cellpose-SAM for OME-Zarr images only: it reads an OME-Zarr image (local, or remote at `https://`, `s3://`, `gs://`) and writes OME-Zarr labels. Convert other formats first (e.g. with CONVERSION, or PREPARE_IMAGES, which converts only what is not a usable OME-Zarr).
 
 Uses the [ZarrSmith](https://github.com/embl-mif/zarrsmith) library: its Python API (in `resources/usr/bin/cellpose_sam_zarr.py`).
 

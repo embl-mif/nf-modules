@@ -59,7 +59,7 @@ One dataset per row. Required columns:
 | `seed_do_3D` | Any non-empty value enables 3D segmentation; leave blank to disable. |
 
 The seed Cellpose run always segments resolution level `0` of the MIP (not
-configurable here): `CELLPOSE_SAM_ZARR_MIF` only builds pyramid levels *from*
+configurable here): `CELLPOSE_SAM` only builds pyramid levels *from*
 the level it segments onward, so segmenting anywhere but level `0` would give
 the seed labels fewer pyramid levels than the MIP itself, breaking the
 measure/filter/clean steps below (they require the two to share the exact

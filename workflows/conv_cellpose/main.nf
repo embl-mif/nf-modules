@@ -3,7 +3,7 @@
 nextflow.enable.dsl = 2
 
 include { CONVERSION  } from '../../modules/local/conversion/main'
-include { CELLPOSE_SAM_ZARR_MIF } from '../../modules/local/cellpose_sam_zarr_mif/main'
+include { CELLPOSE_SAM } from '../../modules/local/cellpose_sam/main'
 
 
 workflow {
@@ -107,5 +107,5 @@ workflow {
             tuple(cellposeMeta, local_image, image_uri)
         }
 
-    CELLPOSE_SAM_ZARR_MIF(ch_cellpose_inputs, ch_cellpose_model)
+    CELLPOSE_SAM(ch_cellpose_inputs, ch_cellpose_model)
 }

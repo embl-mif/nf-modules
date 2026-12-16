@@ -2,7 +2,7 @@
 
 Uses the [ZarrSmith](https://github.com/embl-mif/zarrsmith) library: its command line (`zarrsmith fuse-labels`).
 
-Merges the label tiles of one tiled segmentation (CELLPOSE_SAM_ZARR_MIF, one store per tile) into one OME-Zarr label image, with `zarrsmith fuse-labels --tiles_csv ... --label_offset_step ... --label_mapping ...` (no blending, label data).
+Merges the label tiles of one tiled segmentation (CELLPOSE_SAM, one store per tile) into one OME-Zarr label image, with `zarrsmith fuse-labels --tiles_csv ... --label_offset_step ... --label_mapping ...` (no blending, label data).
 
 - **Placement:** each tile sits at the NGFF translation of its own store, so no tile bounds are needed.
 - **Numbering:** labels are numbered as LOCAL_LABEL_MATCHER numbered the graph nodes (every non-zero id + `tile_index * label_offset_step`, from the tiles CSV; zarrsmith first checks that the staged stores and the CSV list the same tiles, and writes the offsets it used to `<output name>.label_offsets.csv` next to the output), then LABEL_SOLVER's global mapping (`--label_mapping`) merges the objects split between tiles and, by default, numbers every object 1..N (see LABEL_SOLVER), so the offsets do not show in the output.

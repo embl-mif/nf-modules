@@ -21,7 +21,7 @@ STEP = 1_000_000
 
 
 def write_tile(path: Path, data: np.ndarray, axes: str) -> Path:
-    """A tile label store as CELLPOSE_SAM_ZARR_MIF writes it: an OME-Zarr image with level 0 at "0"."""
+    """A tile label store as CELLPOSE_SAM writes it: an OME-Zarr image with level 0 at "0"."""
     group = zarr.open_group(str(path), mode="w", zarr_format=2)
     group.create_array("0", data=data)
     group.attrs["multiscales"] = [{

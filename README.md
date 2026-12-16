@@ -390,7 +390,7 @@ script adds `git` to the environments for that. A short commit is expanded with 
 next to this repository. Nextflow builds new environments when the files change.
 
 The conda-only modules (`CONVERSION`, the tapenade modules) always use these environments.
-The other ZarrSmith modules, `TILE_CONSTRUCTOR` and `CELLPOSE_SAM_ZARR_MIF` use their image when
+The other ZarrSmith modules, `TILE_CONSTRUCTOR` and `CELLPOSE_SAM` use their image when
 Apptainer is enabled (on the cluster and on ba-training); add `--zarrsmith_conda` to run them in their
 conda environment instead. Label stitching, ilastik and Ultrack keep their images.
 

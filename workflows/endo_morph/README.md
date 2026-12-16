@@ -31,7 +31,7 @@ the standalone `endo_morph` scripts
 Both new stages always run at the same pyramid level as the final Cellpose
 segmentation (`resolution_level`/`meta.resolution_level`), for the same
 reason `features_resolution_level` is pinned to `0` for the seed labels in
-`conv_mip_cpsam_filt_mask_cpsam`: `CELLPOSE_SAM_ZARR_MIF` only builds pyramid
+`conv_mip_cpsam_filt_mask_cpsam`: `CELLPOSE_SAM` only builds pyramid
 levels *from* the level it segments onward, so the final labels' own level
 `0` is the only one guaranteed to share the MIP's shape.
 

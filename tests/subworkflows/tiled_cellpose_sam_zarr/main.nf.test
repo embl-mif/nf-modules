@@ -28,7 +28,7 @@ nextflow_workflow {
             def count = { step -> workflow.trace.tasks().count { it.name.contains(":${step} ") } }
             assert workflow.success
             assert count('TILE_CONSTRUCTOR') == 1
-            assert count('CELLPOSE_SAM_ZARR_MIF') == 3
+            assert count('CELLPOSE_SAM') == 3
             assert count('LOCAL_LABEL_MATCHER') == 3
             assert count('LABEL_SOLVER') == 1
             assert count('FUSE_LABELS_ALLOCATE') == 1
@@ -60,7 +60,7 @@ nextflow_workflow {
         then {
             def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains(":${step} ") } }
             assert workflow.success
-            assert tasks('CELLPOSE_SAM_ZARR_MIF').size() == 2 * 3     // tiles x batches
+            assert tasks('CELLPOSE_SAM').size() == 2 * 3     // tiles x batches
             assert tasks('LOCAL_LABEL_MATCHER').size() == 2 * 3
             assert tasks('LABEL_SOLVER').size() == 7                  // one per timepoint
             assert tasks('LABEL_SOLVER').collect { it.name }.findAll { it.contains('movie_t6') }.size() == 1
@@ -90,7 +90,7 @@ nextflow_workflow {
         then {
             def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains(":${step} ") } }
             assert workflow.success
-            assert tasks('CELLPOSE_SAM_ZARR_MIF').size() == 4
+            assert tasks('CELLPOSE_SAM').size() == 4
             assert tasks('LABEL_SOLVER').size() == 2
             assert tasks('PYRAMID').size() == 2
             assert workflow.out.labels.collect { it[0].id }.sort() == ['a', 'b']

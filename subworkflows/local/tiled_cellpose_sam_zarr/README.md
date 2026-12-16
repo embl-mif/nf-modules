@@ -9,7 +9,7 @@ merged across tile borders within each timeframe. Used by
 [resample_organoid_cyte](../../../workflows/resample_organoid_cyte/README.md) and
 [gastruloid_sc](../../../workflows/gastruloid_sc/README.md).
 
-![TILED_CELLPOSE_SAM_ZARR, per image: TILE_CONSTRUCTOR plans the tiles of the OME-Zarr image (zarrsmith plan-tiles, tiles sized to GPU memory) and counts its timeframes. CELLPOSE_SAM_ZARR_MIF runs one GPU job per tile and timeframe batch, each writing one tile label image (an OME-Zarr). LOCAL_LABEL_MATCHER compares the overlap of each tile with its neighbours, one graph per timeframe, and LABEL_SOLVER solves each timeframe into an id mapping. FUSE_LABELS_ALLOCATE creates the empty label image from the tile positions; FUSE_LABELS_WRITE jobs, one per timeframe batch and share, write level 0 of their timeframes into that same label image; PYRAMID then builds its coarser levels. The subworkflow emits the label image and versions.](workflow.png)
+![TILED_CELLPOSE_SAM_ZARR, per image: TILE_CONSTRUCTOR plans the tiles of the OME-Zarr image (zarrsmith plan-tiles, tiles sized to GPU memory) and counts its timeframes. CELLPOSE_SAM runs one GPU job per tile and timeframe batch, each writing one tile label image (an OME-Zarr). LOCAL_LABEL_MATCHER compares the overlap of each tile with its neighbours, one graph per timeframe, and LABEL_SOLVER solves each timeframe into an id mapping. FUSE_LABELS_ALLOCATE creates the empty label image from the tile positions; FUSE_LABELS_WRITE jobs, one per timeframe batch and share, write level 0 of their timeframes into that same label image; PYRAMID then builds its coarser levels. The subworkflow emits the label image and versions.](workflow.png)
 
 Small cubes are tile label images (one OME-Zarr each), large cubes whole images. Stacked
 boxes are steps that run as many parallel jobs. Each step waits only for its own part:
@@ -22,7 +22,7 @@ id mappings of its timeframe batch, and the pyramid for every write job.
 | Process | Runs | Does |
 | --- | --- | --- |
 | `TILE_CONSTRUCTOR` | once per image | `zarrsmith plan-tiles`: tiles sized to the GPU memory budget (`max_tile_voxels`, halo included; `tile_resize`), overlap, halo, optional ROI and each tile's right, bottom and behind neighbours. Also reads the number of timeframes. |
-| `CELLPOSE_SAM_ZARR_MIF` | per tile × timeframe batch | Reads the tile with its halo and the segmented channels, one timeframe at a time, and writes each timeframe to its tile label image as soon as it is segmented (ZarrSmith). |
+| `CELLPOSE_SAM` | per tile × timeframe batch | Reads the tile with its halo and the segmented channels, one timeframe at a time, and writes each timeframe to its tile label image as soon as it is segmented (ZarrSmith). |
 | `LOCAL_LABEL_MATCHER` | per tile × timeframe batch | Offsets the ids of the tile and its neighbours by `tile_index × label_offset_step` and compares their overlap: one graph per timeframe. |
 | `LABEL_SOLVER` | per timeframe | Multicut of the graphs of every tile (`multicut_beta`): the id mapping of the timeframe (offset id → merged id). |
 | `FUSE_LABELS_ALLOCATE` | once per image | `zarrsmith fuse-labels --allocate_only`: the empty `uint32` label image with every level, from the positions of the tile label images. |

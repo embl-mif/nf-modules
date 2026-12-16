@@ -6,7 +6,7 @@ Skills read this file when present; when a field is `unknown` they infer from co
 ## Spec version
 
 - target: 0.5
-- reason: what the pipelines write today. ZarrSmith modules write 0.5 / zarr v3 by default; CELLPOSE_SAM_ZARR_MIF writes its labels in the version of its input; nothing writes 0.6 yet.
+- reason: what the pipelines write today. ZarrSmith modules write 0.5 / zarr v3 by default; CELLPOSE_SAM writes its labels in the version of its input; nothing writes 0.6 yet.
 - also_read: 0.4 (ilastik modules read and write only zarr v2, so their stores are 0.4 / v2 without shards; `zarr_format 2` is still offered by the conversion workflows), 0.6 (read through ZarrSmith)
 - spec: https://ngff.openmicroscopy.org/specifications/0.5/index.html
 

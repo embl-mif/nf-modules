@@ -1,5 +1,5 @@
 include { TILE_CONSTRUCTOR      } from '../../../modules/local/tileconstructor/main'
-include { CELLPOSE_SAM_ZARR_MIF } from '../../../modules/local/cellpose_sam_zarr_mif/main'
+include { CELLPOSE_SAM } from '../../../modules/local/cellpose_sam/main'
 include { LOCAL_LABEL_MATCHER   } from '../../../modules/local/local_label_matcher/main'
 include { LABEL_SOLVER          } from '../../../modules/local/label_solver/main'
 include { FUSE_LABELS as FUSE_LABELS_ALLOCATE } from '../../../modules/local/fuse_labels/main'
@@ -148,12 +148,12 @@ workflow TILED_CELLPOSE_SAM_ZARR {
         ? Channel.value(file(params.cellpose_model_path, checkIfExists: true))
         : Channel.value(file("${repoRootDir}/assets/NO_MODEL_FILE"))
 
-    CELLPOSE_SAM_ZARR_MIF(
+    CELLPOSE_SAM(
         ch_image_tiles.map { meta, image, localImage, imageUri -> tuple(meta, localImage, imageUri) },
         ch_cellpose_model
     )
 
-    ch_all_labels = CELLPOSE_SAM_ZARR_MIF.out.labels
+    ch_all_labels = CELLPOSE_SAM.out.labels
 
     // Matching, per image and batch once its tiles are segmented: every tile's meta already names its
     // forward neighbours (TILE_CONSTRUCTOR, from the tile plan); here they are resolved to the
