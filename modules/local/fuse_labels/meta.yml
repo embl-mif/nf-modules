@@ -1,0 +1,51 @@
+name: "fuse_labels"
+version: "1.0.0"
+description: "Merges the label tiles of one tiled segmentation (CELLPOSE_SAM, one store per tile) into one OME-Zarr label image, with `zarrsmith fuse-labels --tiles_csv ..."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - labels
+  - stitching
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - tile_labels:
+      type: file
+      description: "Label stores of every tile (and batch of timepoints), staged in `tiles/`"
+  - tile_rows:
+      type: string
+      description: "`[tile_index, store name, t_min]` of every staged store (`t_min` null without a `t` axis), written to the tiles CSV"
+  - global_mappings:
+      type: file
+      description: "LABEL_SOLVER's mapping (JSON); for a time-lapse one per timepoint, `<id>_t<T>_global_label_mapping.json`; a `NO_*` sentinel for `allocate`"
+  - local_image:
+      type: file
+      description: "Source image (or a `NO_*` sentinel when given by URI), for the pyramid levels"
+  - image_uri:
+      type: string
+      description: "Source image URI, or empty"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - zarr:
+      type: directory
+      description: "Merged OME-Zarr label image (for `allocate` and `write`: the output being written)"
+      pattern: "*.zarr"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

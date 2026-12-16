@@ -1,5 +1,7 @@
 name: "tapenade_mask"
+version: "1.0.0"
 description: "Compute a foreground (tissue) mask of one channel of an OME-Zarr image with tapenade's compute_mask and write it as a label OME-Zarr."
+license: "MIT"
 keywords:
   - zarr
   - ome-zarr

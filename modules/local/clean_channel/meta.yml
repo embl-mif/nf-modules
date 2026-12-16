@@ -1,0 +1,43 @@
+name: "clean_channel"
+version: "1.0.0"
+description: "Zeroes one channel of an intensity OME-Zarr outside the labelled objects and appends the result as a new \"clean\" channel, in a new OME-Zarr holding all original channels plus this one."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - mask
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - intensity_zarr:
+      type: directory
+      description: "Intensity OME-Zarr (e.g. the MIP)"
+      pattern: "*.zarr"
+  - labels_zarr:
+      type: directory
+      description: "Label OME-Zarr (e.g. filtered seed labels)"
+      pattern: "*.zarr"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - zarr:
+      type: directory
+      description: "OME-Zarr with the extra clean channel (`meta.zarr_output`)"
+      pattern: "*.zarr"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

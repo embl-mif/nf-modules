@@ -25,12 +25,14 @@ Stripped down from endo_morph's features.py/run_endo_morph.py
 
 import argparse
 import json
-import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import zarrsmith.microscope_manager as mm
+from zarrsmith.utils.options import parse_list
+from zarrsmith.utils.axes import max_plane, recorded_voxel_size, spatial_units
+from zarrsmith.utils.labels import fit_shape, label_plane, resolve_channel
 from scipy import ndimage as ndi
 from skimage.measure import regionprops
 
@@ -66,94 +68,7 @@ def parse_args():
     return parser.parse_args()
 
 
-def parse_token_list(text: str | None) -> list[str]:
-    if not text:
-        return []
-    return [token for token in re.split(r"[;,\s]+", text.strip()) if token]
-
-
 # --- loading -----------------------------------------------------------------
-
-
-def extract_plane(level_data, axes: str, t: int, keep_channel: bool) -> np.ndarray:
-    """Select timepoint `t`, max-project Z if present, and return (C, Y, X) or (Y, X)."""
-    axes = axes.lower()
-    indexer = [t if ax == "t" else slice(None) for ax in axes]
-    arr = level_data[tuple(indexer)]
-    axes = axes.replace("t", "")
-
-    if "z" in axes:
-        z_ax = axes.index("z")
-        arr = arr.max(axis=z_ax)
-        axes = axes.replace("z", "")
-
-    if keep_channel:
-        if "c" not in axes:
-            arr = arr[None]
-            axes = "c" + axes
-        order = [axes.index(a) for a in "cyx"]
-    else:
-        if "c" in axes:
-            c_ax = axes.index("c")
-            if arr.shape[c_ax] != 1:
-                raise ValueError(f"Expected a single channel, got {arr.shape[c_ax]}")
-            arr = arr.take(0, axis=c_ax)
-            axes = axes.replace("c", "")
-        order = [axes.index(a) for a in "yx"]
-
-    arr = arr.transpose(order)
-    return np.asarray(arr.compute() if hasattr(arr, "compute") else arr)
-
-
-def pixel_size(metadata: dict, level: int) -> tuple[tuple[float, float], str | None]:
-    spatial_axes = [ax for ax in metadata["axes"] if ax in "zyx"]
-    scales = metadata["scales"][level]
-    units = metadata.get("units") or [None] * len(spatial_axes)
-    py = float(scales[spatial_axes.index("y")])
-    px = float(scales[spatial_axes.index("x")])
-    unit = units[spatial_axes.index("x")]
-    return (py, px), unit
-
-
-def match_shape(array: np.ndarray, target_shape: tuple[int, ...]) -> np.ndarray:
-    """Crop/zero-pad `array` at the high end of each axis to `target_shape`.
-
-    Independently-built multiscale pyramids can round a coarse level's
-    dimensions a pixel or two differently even from the same base image.
-    """
-    if array.shape == target_shape:
-        return array
-    if array.ndim != len(target_shape):
-        raise ValueError(f"Rank mismatch: array shape {array.shape} vs target {target_shape}")
-
-    adjusted = array
-    for axis, target in enumerate(target_shape):
-        current = adjusted.shape[axis]
-        if current > target:
-            slicer = [slice(None)] * adjusted.ndim
-            slicer[axis] = slice(0, target)
-            adjusted = adjusted[tuple(slicer)]
-        elif current < target:
-            pad_width = [(0, 0)] * adjusted.ndim
-            pad_width[axis] = (0, target - current)
-            adjusted = np.pad(adjusted, pad_width=pad_width, mode="constant", constant_values=0)
-    return adjusted
-
-
-def resolve_channels(specs: list[str], channel_names: list[str]) -> list[int]:
-    """Channel indices for `specs`: each an index or an exact channel name."""
-    indices = []
-    for spec in specs:
-        if spec.lstrip("-").isdigit():
-            idx = int(spec)
-            if not -len(channel_names) <= idx < len(channel_names):
-                raise ValueError(f"channel index {idx} out of range {channel_names}")
-            indices.append(idx % len(channel_names))
-        elif spec in channel_names:
-            indices.append(channel_names.index(spec))
-        else:
-            raise ValueError(f"channel '{spec}' not found in {channel_names}")
-    return indices
 
 
 def column_labels(channel_names: list[str], indices: list[int]) -> list[str]:
@@ -299,7 +214,7 @@ def summarize_image(labels: np.ndarray, regions: np.ndarray, n_regions: int, n_c
 
 def main():
     args = parse_args()
-    n_regions = len(parse_token_list(args.ring_depths))
+    n_regions = len(parse_list(args.ring_depths))
     if n_regions < 1:
         raise ValueError("--ring-depths needs at least one value")
 
@@ -311,52 +226,47 @@ def main():
             f"--intensity-resolution-level {args.intensity_resolution_level} is out of "
             f"range for input with {len(intensity_source.data)} level(s)"
         )
-    image = extract_plane(
-        intensity_source.data[args.intensity_resolution_level], intensity_axes, args.timepoint,
-        keep_channel=True,
-    )
-    pixel_size_yx, unit = pixel_size(intensity_md, args.intensity_resolution_level)
+    image = max_plane(
+        intensity_source.data[args.intensity_resolution_level], intensity_axes, args.timepoint)
+    voxel = recorded_voxel_size(intensity_md, args.intensity_resolution_level)  # None for an axis the file did not record: pixels
+    pixel_size_yx, unit = (voxel["y"] or 1.0, voxel["x"] or 1.0), spatial_units(intensity_md).get("x")
     channel_names = list(intensity_md.get("channel_names") or [f"Channel {i}" for i in range(image.shape[0])])
 
     labels_source = mm.ZarrManager(str(args.labels))
     labels_md = labels_source.metadata
-    labels_axes = labels_md["axes"].lower()
     if args.labels_resolution_level < 0 or args.labels_resolution_level >= len(labels_source.data):
         raise ValueError(
             f"--labels-resolution-level {args.labels_resolution_level} is out of "
             f"range for input with {len(labels_source.data)} level(s)"
         )
-    labels_pixel_size_yx, _ = pixel_size(labels_md, args.labels_resolution_level)
+    voxel = recorded_voxel_size(labels_md, args.labels_resolution_level)  # None for an axis the file did not record: pixels
+    labels_pixel_size_yx, _ = (voxel["y"] or 1.0, voxel["x"] or 1.0), spatial_units(labels_md).get("x")
     if not np.allclose(pixel_size_yx, labels_pixel_size_yx):
         print(f"WARNING: pixel size differs between --intensity {pixel_size_yx} and "
               f"--labels {labels_pixel_size_yx}; using --intensity's")
     if abs(pixel_size_yx[0] - pixel_size_yx[1]) > 1e-6 * pixel_size_yx[1]:
         print(f"WARNING: anisotropic XY pixels {pixel_size_yx}: perimeter/axis lengths use the X size")
 
-    labels = extract_plane(
-        labels_source.data[args.labels_resolution_level], labels_axes, args.timepoint,
-        keep_channel=False,
-    )
+    labels = label_plane(labels_source, args.labels_resolution_level, args.timepoint, name="--labels")
     if not np.issubdtype(labels.dtype, np.integer):
         labels = labels.astype(np.int64)
     if labels.shape != image.shape[1:]:
         print(f"Adjusting labels shape from {labels.shape} to {image.shape[1:]} (pyramid rounding mismatch)")
-        labels = match_shape(labels, image.shape[1:])
+        labels = fit_shape(labels, image.shape[1:])
 
     regions_source = mm.ZarrManager(str(args.regions))
-    regions_axes = regions_source.metadata["axes"].lower()
-    regions = extract_plane(regions_source.data[0], regions_axes, 0, keep_channel=False)
+    regions = label_plane(regions_source, 0, 0, name="--regions")
     if regions.shape != image.shape[1:]:
         print(f"Adjusting regions shape from {regions.shape} to {image.shape[1:]} (pyramid rounding mismatch)")
-        regions = match_shape(regions, image.shape[1:])
+        regions = fit_shape(regions, image.shape[1:])
     if regions.max() > n_regions + 3:
         raise ValueError(
             f"--regions has label {int(regions.max())} but --ring-depths gives {n_regions} band(s) "
             f"(labels up to {n_regions + 3}): pass the ring depths the regions were made with"
         )
 
-    specs = parse_token_list(args.measure_channels)
-    channels = resolve_channels(specs, channel_names) if specs else list(range(image.shape[0]))
+    specs = parse_list(args.measure_channels)
+    channels = [resolve_channel(spec, channel_names, len(channel_names)) for spec in specs] if specs else list(range(image.shape[0]))
     channel_labels = column_labels(channel_names, channels)
     print(f"Measured channels: {dict(zip(channel_labels, channels))}")
 

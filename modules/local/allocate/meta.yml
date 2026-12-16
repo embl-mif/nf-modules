@@ -1,0 +1,42 @@
+name: "allocate"
+version: "1.0.0"
+description: "Creates an empty OME-Zarr image with the geometry of a template image, with `zarrsmith allocate`: its axes, voxel size, units, origin, chunks, pyramid levels and zarr format, unless `meta` changes them."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - allocation
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - local_template:
+      type: directory
+      description: "Template OME-Zarr image, or a `NO_*` sentinel when `template_uri` is given"
+      pattern: "*.zarr"
+  - template_uri:
+      type: string
+      description: "Template given as a path string (not staged), or empty"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - zarr:
+      type: directory
+      description: "The empty OME-Zarr"
+      pattern: "*.zarr"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

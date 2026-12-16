@@ -37,6 +37,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import zarrsmith.microscope_manager as mm
+from zarrsmith.utils.options import parse_list
 from scipy import ndimage
 from skimage.measure import regionprops_table
 
@@ -199,14 +200,8 @@ def available_cpus() -> int:
     return os.cpu_count() or 1
 
 
-def parse_token_list(text: str | None) -> list[str]:
-    if not text:
-        return []
-    return [token for token in re.split(r"[;,\s]+", text.strip()) if token]
-
-
 def parse_int_list(text: str | None) -> list[int]:
-    tokens = parse_token_list(text)
+    tokens = parse_list(text)
     try:
         return [int(token) for token in tokens]
     except ValueError as exc:
@@ -217,7 +212,7 @@ def parse_int_list(text: str | None) -> list[int]:
 
 
 def parse_percentile_list(text: str | None) -> list[float]:
-    tokens = parse_token_list(text)
+    tokens = parse_list(text)
     try:
         values = [float(token) for token in tokens]
     except ValueError as exc:
@@ -633,8 +628,8 @@ def main():
     args = parse_args()
 
     channel_indices = parse_int_list(args.channels)
-    extra_properties = parse_token_list(args.extra_properties)
-    extra_intensity_properties = drop_already_measured(parse_token_list(args.extra_intensity_properties))
+    extra_properties = parse_list(args.extra_properties)
+    extra_intensity_properties = drop_already_measured(parse_list(args.extra_intensity_properties))
     percentiles = parse_percentile_list(args.intensity_percentiles)
     if args.background_radius < 0:
         raise ValueError(f"--background-radius must be >= 0, got {args.background_radius:g}")

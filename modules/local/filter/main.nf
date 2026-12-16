@@ -25,9 +25,9 @@ process FILTER {
     output_csv_link = new File(output_csv.toString()).name
 
 
-    def minAreaArg = meta.filter_min_area != null ? "--min_area ${meta.filter_min_area}" : ""
-    def maxAreaArg = meta.filter_max_area != null ? "--max_area ${meta.filter_max_area}" : ""
-    def filtersArg = meta.filter_properties ? "--filters ${Utils.shellQuote(meta.filter_properties)}" : ""
+    def minAreaArg = Utils.optionalCliArg('--min_area', meta.filter_min_area)
+    def maxAreaArg = Utils.optionalCliArg('--max_area', meta.filter_max_area)
+    def filtersArg = Utils.optionalCliArg('--filters', meta.filter_properties, true)
 
     """
     # for ZarrSmith: where this ran (added to its provenance step) and the task's memory limit

@@ -1,5 +1,7 @@
 name: "population_classify"
+version: "1.0.0"
 description: "Classify the cells of one sample into populations by thresholding their mean intensity per channel, and paint the populations into label OME-Zarrs."
+license: "MIT"
 keywords:
   - populations
   - thresholding

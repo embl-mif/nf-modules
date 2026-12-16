@@ -34,15 +34,14 @@ process ILASTIK_ZARR {
     }
 
     def args = task.ext.args ?: ''
-    def opt = { flag, value -> value != null && value.toString().trim() ? "${flag} ${value}" : "" }
     // the tile (bounds, with any overlap), the part of it this task writes (its core: up to the next
     // tile's start), the timepoints, and the margin read around the tile (default: from the project)
     def tileArgs = ['t_min', 't_max', 'z_min', 'z_max', 'y_min', 'y_max', 'x_min', 'x_max',
                     'z_core_max', 'y_core_max', 'x_core_max', 'halo', 'c_index']
-        .collect { key -> opt("--${key.replace('_', '-')}", meta[key]) }
+        .collect { key -> Utils.optionalCliArg("--${key.replace('_', '-')}", meta[key]) }
         .findAll { it }
         .join(' ')
-    def levelArg = opt('--level', meta.resolution_level)
+    def levelArg = Utils.optionalCliArg('--level', meta.resolution_level)
 
     """
     LAZYFLOW_THREADS=${task.cpus} LAZYFLOW_TOTAL_RAM_MB=${task.memory.toMega()} \

@@ -1,3 +1,16 @@
+// A sample-sheet value that is set: not blank, and not one of the words used for "not set".
+def isPresent(value) {
+    value != null &&
+        value.toString().trim() &&
+        !['-1', 'none', 'null', 'nan'].contains(value.toString().trim().toLowerCase())
+}
+
+// The command-line options of the meta keys that are set ([key: '--option']), each with its quoted value.
+def presentOptions(meta, Map options) {
+    options.findAll { key, option -> isPresent(meta[key]) }
+        .collectMany { key, option -> [option, Utils.shellQuote(meta[key].toString().trim())] }
+}
+
 process TAPENADE_MASK {
     tag "${meta.id}"
     label 'process_medium'
@@ -23,12 +36,6 @@ process TAPENADE_MASK {
 
     def args = task.ext.args ?: ''
 
-    def isPresent = { value ->
-        value != null &&
-        value.toString().trim() &&
-        !['-1', 'none', 'null', 'nan'].contains(value.toString().trim().toLowerCase())
-    }
-
     // The channel to mask, by name or index; a channel called DAPI unless the row says otherwise.
     def channel = isPresent(meta.mask_channel) ? meta.mask_channel.toString().trim() : 'DAPI'
 
@@ -39,7 +46,7 @@ process TAPENADE_MASK {
         '--channel', Utils.shellQuote(channel)
     ]
 
-    [
+    commandParts.addAll(presentOptions(meta, [
         mask_resolution_level : '--level',
         mask_levels           : '--levels',
         mask_method           : '--method',
@@ -49,11 +56,7 @@ process TAPENADE_MASK {
         mask_keep_largest_cc  : '--keep_largest_cc',
         mask_registered_image : '--registered_image',
         mask_n_erosion_steps  : '--n_erosion_steps'
-    ].each { key, option ->
-        if (isPresent(meta[key])) {
-            commandParts.addAll([option, Utils.shellQuote(meta[key].toString().trim())])
-        }
-    }
+    ]))
     // "none" is a meaningful value here (no post-processing), so it is not dropped as "not set".
     def postProcessing = meta.mask_post_processing
     if (postProcessing != null && postProcessing.toString().trim()) {

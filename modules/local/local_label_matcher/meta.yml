@@ -1,0 +1,46 @@
+name: "local_label_matcher"
+version: "1.0.0"
+description: "Builds one tile's contribution to the region-adjacency graph used for multicut stitching: boundary edges between its labels and the labels of its right / bottom / behind neighbours (label ids are offset per tile so they are globally unique)."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - stitching
+  - multicut
+tools:
+  - name: "nifty"
+    description: "Graph-based segmentation algorithms; multicut solver used to stitch tile labels."
+    homepage: "https://github.com/DerThorsten/nifty"
+    tool_dev_url: "https://github.com/DerThorsten/nifty"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - self_zarr:
+      type: directory
+      description: "This tile's label zarr"
+      pattern: "*.zarr"
+  - right_zarr:
+      type: directory
+      description: "Neighbour label zarrs (placeholders when the neighbour does not exist)"
+      pattern: "*.zarr"
+  - bottom_zarr:
+      type: directory
+      description: "Neighbour label zarrs (placeholders when the neighbour does not exist)"
+      pattern: "*.zarr"
+  - behind_zarr:
+      type: directory
+      description: "Neighbour label zarrs (placeholders when the neighbour does not exist)"
+      pattern: "*.zarr"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - local_graph:
+      type: file
+      description: "Local graph (`*.json`): `edges`, `disaffinities`, and `nodes` (every offset label of this tile, for LABEL_SOLVER's 1..N numbering); input of `LABEL_SOLVER`. For a time-lapse batch (`meta.t_min` set), one graph per timepoint, `<tile_dataset_id>_t<T>_local_graph.json` with `T` the timepoint of the time-lapse: the stores hold `t_max - t_min` timepoints along `t`, matched one at a time against the same timepoint of the neighbours"
+      pattern: "*.json"
+authors:
+  - "nvivanco"
+  - "grinic"

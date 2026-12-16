@@ -1,0 +1,42 @@
+name: "chromatic_shift"
+version: "1.0.0"
+description: "Measures the axial (Z) chromatic shift between the channels of an OME-Zarr image on the sample itself (its lower and upper surfaces) and writes a corrected copy, with `zarrsmith chromatic-shift`."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - registration
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - input_zarr:
+      type: directory
+      description: "Input OME-Zarr image"
+      pattern: "*.zarr"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - zarr:
+      type: directory
+      description: "Corrected OME-Zarr (`meta.zarr_output`)"
+      pattern: "*.zarr"
+  - report:
+      type: file
+      description: "Estimate report (optional)"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

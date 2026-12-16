@@ -3,10 +3,10 @@
 It never touches Zarr: ilastik_zarr.py (ZarrSmith) reads the tiles and writes the results, and
 exchanges them with this script as .npy files.
 
-    inspect  --project P.ilp                     -> JSON: classes, is_2d, halo
-    run      --project P.ilp --jobs jobs.json    -> for every job {"input": a.npy, "output": b.npy}:
-                                                    the (t, c, z, y, x) tile in, its (classes, z, y, x)
-                                                    probabilities out; ilastik is started once
+    run --project P.ilp --jobs jobs.json --n-classes N
+        for every job {"input": a.npy, "output": b.npy}: the (t, c, z, y, x) tile in, its
+        (classes, z, y, x) probabilities out; ilastik is started once. ilastik_zarr.py reads the
+        classes and features of the project and passes the class count.
 """
 
 import argparse
@@ -14,12 +14,6 @@ import json
 
 import numpy as np
 
-from ilp_utils import extract_ilp_classes, inspect_ilp
-
-
-def inspect(project):
-    is_2d, halo = inspect_ilp(project)
-    print(json.dumps({"classes": extract_ilp_classes(project), "is_2d": bool(is_2d), "halo": int(halo)}))
 
 
 def _to_czyx(prob, n_classes):
@@ -36,13 +30,12 @@ def _to_czyx(prob, n_classes):
     return np.moveaxis(prob, channel_axis, 0)
 
 
-def run(project, jobs_file):
+def run(project, jobs_file, n_classes):
     import vigra
     from ilastik import app
     from ilastik.applets.dataSelection.opDataSelection import PreloadedArrayDatasetInfo
 
     jobs = json.loads(open(jobs_file).read())
-    n_classes = len(extract_ilp_classes(project))
 
     args = app.parse_args([])
     args.headless = True
@@ -62,16 +55,12 @@ def run(project, jobs_file):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("mode", choices=["inspect", "run"])
+    parser.add_argument("mode", choices=["run"])
     parser.add_argument("--project", required=True, help="ilastik project (.ilp)")
-    parser.add_argument("--jobs", help="JSON list of {input, output} .npy paths (run)")
+    parser.add_argument("--jobs", required=True, help="JSON list of {input, output} .npy paths")
+    parser.add_argument("--n-classes", type=int, required=True, help="Number of classes of the project")
     args = parser.parse_args()
-    if args.mode == "inspect":
-        inspect(args.project)
-    else:
-        if not args.jobs:
-            parser.error("run needs --jobs")
-        run(args.project, args.jobs)
+    run(args.project, args.jobs, args.n_classes)
 
 
 if __name__ == "__main__":

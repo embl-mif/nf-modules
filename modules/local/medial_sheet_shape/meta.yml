@@ -1,5 +1,7 @@
 name: "medial_sheet_shape"
+version: "1.0.0"
 description: "Measure the shape of a curved, sheet-like tissue mask OME-Zarr: medial surface fit, projected and curved area, curved axis lengths, height, bending and aspect ratios, volume and flat-sheet thickness."
+license: "MIT"
 keywords:
   - shape
   - morphology

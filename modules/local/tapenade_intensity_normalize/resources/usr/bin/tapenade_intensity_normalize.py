@@ -40,10 +40,10 @@ import numpy as np
 import zarr
 import zarrsmith.microscope_manager as mm
 from scipy.ndimage import gaussian_filter
-from skimage.transform import resize
 from tapenade.preprocessing import normalize_intensity
 from zarrsmith.utils.axes import metadata_axes
 from zarrsmith.utils.labels import resolve_channel
+from zarrsmith.utils.resize import resize_linear, resize_nearest
 
 # The wavelengths tapenade has a coefficient for (it refuses any other).
 WAVELENGTHS = (405, 488, 555, 647)
@@ -168,43 +168,13 @@ def parse_smooth_sigmas(text, n_smooth):
     return sigmas
 
 
-def nearest_resize(array, shape, axes):
-    """Nearest-neighbour resize by pixel centres; t is never resized."""
-    if array.shape == tuple(shape):
-        return array
-    index = []
-    for ax, n_in, n_out in zip(axes, array.shape, shape):
-        if ax == "t":
-            if n_in != n_out:
-                raise ValueError(f"Different timepoints ({n_in} vs {n_out}).")
-            index.append(np.arange(n_in))
-        else:
-            idx = np.floor((np.arange(n_out) + 0.5) * n_in / n_out).astype(np.int64)
-            index.append(np.minimum(idx, n_in - 1))
-    return array[np.ix_(*index)]
-
-
-def linear_resize(array, shape, axes):
-    """Linear resize, anti-aliased where it shrinks; t is never resized."""
-    if array.shape == tuple(shape):
-        return array.astype(np.float32, copy=False)
-    kwargs = dict(order=1, preserve_range=True,
-                  anti_aliasing=any(n_out < n_in for n_in, n_out in zip(array.shape, shape)))
-    if "t" not in axes:
-        return resize(array, shape, **kwargs).astype(np.float32)
-    ti = axes.index("t")
-    frame_shape = tuple(n for i, n in enumerate(shape) if i != ti)
-    return np.stack([resize(np.take(array, t, axis=ti), frame_shape, **kwargs).astype(np.float32)
-                     for t in range(array.shape[ti])], axis=ti)
-
-
 def valid_resize(values, shape, mask, axes):
     """``values`` (NaN = invalid) resized linearly over its valid voxels only, NaN outside ``mask``."""
     if values.shape == tuple(shape):
         return np.where(mask, values, np.nan).astype(np.float32)
     valid = np.isfinite(values)
-    num = linear_resize(np.where(valid, values, 0.0).astype(np.float32), shape, axes)
-    den = linear_resize(valid.astype(np.float32), shape, axes)
+    num = resize_linear(np.where(valid, values, 0.0).astype(np.float32), shape, axes)
+    den = resize_linear(valid.astype(np.float32), shape, axes)
     out = np.full(shape, np.nan, dtype=np.float32)
     ok = mask & (den > 1e-6)
     out[ok] = num[ok] / den[ok]
@@ -219,7 +189,7 @@ def bool_at(labels, shape, axes):
         level = adapt(da.asarray(level))
         if tuple(level.shape) == tuple(shape):
             return np.asarray(level) != 0
-    return nearest_resize(np.asarray(adapt(da.asarray(image.data[0]))) != 0, shape, axes)
+    return resize_nearest(np.asarray(adapt(da.asarray(image.data[0]))) != 0, shape, axes)
 
 
 def open_labels(path, out_axes, n_t, what):

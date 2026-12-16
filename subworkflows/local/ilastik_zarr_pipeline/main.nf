@@ -1,5 +1,5 @@
-include { EXTRACT_ILASTIK_CLASSES } from '../../../modules/local/extract_ilastik_classes/main'
 include { ALLOCATE      } from '../../../modules/local/allocate/main'
+include { EXTRACT_ILASTIK_CLASSES } from '../../../modules/local/extract_ilastik_classes/main'
 include { ILASTIK_ZARR            } from '../../../modules/local/ilastik_zarr/main'
 include { PYRAMID       } from '../../../modules/local/pyramid/main'
 

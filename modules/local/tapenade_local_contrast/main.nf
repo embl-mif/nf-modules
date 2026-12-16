@@ -1,3 +1,16 @@
+// A sample-sheet value that is set: not blank, and not one of the words used for "not set".
+def isPresent(value) {
+    value != null &&
+        value.toString().trim() &&
+        !['-1', 'none', 'null', 'nan'].contains(value.toString().trim().toLowerCase())
+}
+
+// The command-line options of the meta keys that are set ([key: '--option']), each with its quoted value.
+def presentOptions(meta, Map options) {
+    options.findAll { key, option -> isPresent(meta[key]) }
+        .collectMany { key, option -> [option, Utils.shellQuote(meta[key].toString().trim())] }
+}
+
 process TAPENADE_LOCAL_CONTRAST {
     tag "${meta.id}"
     label 'process_medium'
@@ -26,12 +39,6 @@ process TAPENADE_LOCAL_CONTRAST {
 
     def args = task.ext.args ?: ''
 
-    def isPresent = { value ->
-        value != null &&
-        value.toString().trim() &&
-        !['-1', 'none', 'null', 'nan'].contains(value.toString().trim().toLowerCase())
-    }
-
     // The channel to enhance, by name or index; a channel called DAPI unless the row says otherwise.
     def channel = isPresent(meta.contrast_channel) ? meta.contrast_channel.toString().trim() : 'DAPI'
 
@@ -43,17 +50,13 @@ process TAPENADE_LOCAL_CONTRAST {
         '--channel', Utils.shellQuote(channel)
     ]
 
-    [
+    commandParts.addAll(presentOptions(meta, [
         contrast_resolution_level : '--level',
         contrast_box_size         : '--box_size',
         contrast_perc_low         : '--perc_low',
         contrast_perc_high        : '--perc_high',
         contrast_suffix           : '--suffix'
-    ].each { key, option ->
-        if (isPresent(meta[key])) {
-            commandParts.addAll([option, Utils.shellQuote(meta[key].toString().trim())])
-        }
-    }
+    ]))
 
     def command = commandParts.join(' ')
 

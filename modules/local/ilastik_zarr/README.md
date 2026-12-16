@@ -6,7 +6,7 @@ Runs an ilastik pixel-classification project on one tile of an OME-Zarr image, f
 
 It runs in `ghcr.io/embl-mif/ilastik_zarrsmith` (`containers/ilastik_zarrsmith`: ilastik 1.4.2 and ZarrSmith 0.7.1; the image is set in `conf/modules.config`):
 
-- `ilastik_zarr.py` (ZarrSmith) reads the tile of each timepoint with a margin around it (`read_region`), so the input can be any OME-Zarr: NGFF 0.4 or 0.5, zarr v2 or v3, sharded or not.
+- `ilastik_zarr.py` (ZarrSmith) reads the classes and features of the project (h5py) and the tile of each timepoint with a margin around it (`read_region`), so the input can be any OME-Zarr: NGFF 0.4 or 0.5, zarr v2 or v3, sharded or not.
 - `ilastik_bridge.py`, run by ilastik's own Python, classifies them, with ilastik started once for the whole task. It never touches Zarr: the tiles go through `.npy` files.
 - The probabilities of the tile's **core** are written: from the tile's start up to the next tile's start. The overlap past it belongs to the next tile, so two tasks never write the same voxels. The core must cover whole chunks (shards on zarr v3) of the store, which is checked before ilastik runs; `ilastik_tile` allocates the store with one tile stride per block for this.
 

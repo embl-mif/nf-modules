@@ -13,6 +13,7 @@ the core must cover whole chunks (or shards) of the output, which is checked bef
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -28,14 +29,61 @@ from zarrsmith.utils.write_image_region import check_region_aligned
 SPATIAL = "zyx"
 
 
+#: How far a feature reaches, in units of its sigma, beyond a plain Gaussian. The structure tensor
+#: smooths the gradient products again with an outer scale of about half its sigma, so it reaches
+#: about 1.5 sigma; the others (Gaussian, Laplacian, gradient magnitude, difference of Gaussians,
+#: Hessian eigenvalues) reach 1 sigma.
+FEATURE_REACH = {"StructureTensorEigenvalues": 1.5}
+#: Sigma assumed when the project records no feature selection.
+DEFAULT_SIGMA = 1.6
+
+
+def _text(values):
+    return [v.decode("utf-8") if isinstance(v, bytes) else str(v) for v in np.asarray(values).ravel()]
+
+
+def project_classes(path):
+    """The class names of the ilastik project (.ilp, an HDF5 file): one probability channel each."""
+    import h5py
+
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"ilastik project file not found: {path}")
+    with h5py.File(path, "r") as f:
+        if "PixelClassification/LabelNames" not in f:
+            raise KeyError(f"{path}: no '/PixelClassification/LabelNames' (not a pixel-classification project?).")
+        return _text(f["PixelClassification/LabelNames"][()])
+
+
+def _max_sigma(f):
+    """The largest effective sigma over the enabled features (each scale times its reach)."""
+    if "FeatureSelections/Scales" not in f or "FeatureSelections/SelectionMatrix" not in f:
+        return DEFAULT_SIGMA
+    scales = np.asarray(f["FeatureSelections/Scales"][()], dtype=float).ravel()
+    matrix = np.asarray(f["FeatureSelections/SelectionMatrix"][()])
+    if matrix.size == 0 or not np.any(matrix):
+        return DEFAULT_SIGMA
+    feature_ids = _text(f["FeatureSelections/FeatureIds"][()]) if "FeatureSelections/FeatureIds" in f else []
+    if matrix.ndim != 2 or len(feature_ids) != matrix.shape[0]:  # unknown layout: every feature as a Gaussian
+        active = np.where(matrix.reshape(-1, len(scales)).any(axis=0))[0]
+        return float(np.max(scales[active])) if len(active) else DEFAULT_SIGMA
+    effective = [scales[j] * FEATURE_REACH.get(feature, 1.0)
+                 for i, feature in enumerate(feature_ids) for j in np.where(matrix[i])[0]]
+    return float(max(effective)) if effective else DEFAULT_SIGMA
+
+
+def project_features(path):
+    """(is_2d, halo): whether the features are computed in 2D, and the margin in voxels read around a
+    tile (3.5 x the largest effective sigma, rounded up)."""
+    import h5py
+
+    with h5py.File(path, "r") as f:
+        is_2d = bool(np.any(f["FeatureSelections/ComputeIn2d"][()])) if "FeatureSelections/ComputeIn2d" in f else False
+        halo = int(math.ceil(3.5 * _max_sigma(f)))
+    return is_2d, halo
+
+
 def optional_int(value):
     return None if value in (None, "", "None", "null") else int(float(value))
-
-
-def bridge(ilastik_python, *args):
-    """Run ilastik_bridge.py with ilastik's own Python (it sits next to this script)."""
-    script = str(Path(__file__).resolve().with_name("ilastik_bridge.py"))
-    return subprocess.run([ilastik_python, script, *args], check=True, stdout=subprocess.PIPE, text=True).stdout
 
 
 def output_level0(path):
@@ -70,10 +118,11 @@ def main():
     if args.level not in (None, 0):
         sys.exit(f"ILASTIK_ZARR: tiles of level {args.level} are not supported; plan the tiles at level 0.")
 
-    info = json.loads(bridge(args.ilastik_python, "inspect", "--project", args.project).strip().splitlines()[-1])
-    n_classes, is_2d = len(info["classes"]), info["is_2d"]
-    halo = args.halo if args.halo is not None else info["halo"]
-    print(f"[worker] {n_classes} classes {info['classes']}, 2D features: {is_2d}, margin {halo} voxel(s)", flush=True)
+    classes = project_classes(args.project)
+    n_classes = len(classes)
+    is_2d, project_halo = project_features(args.project)
+    halo = args.halo if args.halo is not None else project_halo
+    print(f"[worker] {n_classes} classes {classes}, 2D features: {is_2d}, margin {halo} voxel(s)", flush=True)
 
     raw = mm.ZarrManager(args.input_zarr, mode="r")
     in_axes = "".join(raw.metadata["axes"]).lower()
@@ -134,7 +183,8 @@ def main():
 
     print(f"[worker] ilastik on {len(jobs)} timepoint(s) of tile {bounds}, writing {core}", flush=True)
     subprocess.run([args.ilastik_python, str(Path(__file__).resolve().with_name("ilastik_bridge.py")), "run",
-                    "--project", args.project, "--jobs", str(workdir / "jobs.json")], check=True)
+                    "--project", args.project, "--jobs", str(workdir / "jobs.json"), "--n-classes", str(n_classes)],
+                   check=True)
 
     for job in jobs:
         t = job["t"]

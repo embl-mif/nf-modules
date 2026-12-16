@@ -16,6 +16,10 @@ The opposite mistake is just as common: a Groovy helper in `lib/Utils.groovy`
 for something Nextflow already does, which readers then have to learn on top of
 Nextflow.
 
+Modules meant for a registry cannot call `lib/Utils.groovy` (it is not part of a
+module): see `.claude/skills/preparing-registry-modules/SKILL.md`. For those, a
+rule the module needs is a function in its own `main.nf`.
+
 ## 1. Scope
 
 - Look at the change: `git status`, `git diff`, and the branch against its base
@@ -63,6 +67,8 @@ Nextflow.
 | A setting from the CSV row, else the run's parameter | `Utils.setting(row, key, params)` (and `intSetting`, `floatSetting`, `boolSetting`) | a closure doing the same in a subworkflow |
 | Quote a value for the shell | `Utils.shellQuote(value)` | a local `def shellQuote = { ... }` |
 | An optional flag | `Utils.optionalCliArg('-lv', value)`; `Utils.optionalCliArg('-ts', value, true)` when the value must stay one shell word (`x=512;y=512`) | local `present`/`optional` closures |
+| A Python helper used by the scripts of several modules | a function in ZarrSmith (e.g. `zarrsmith.utils.resize`, `projected_plane`, `parse_list`), when it is general image or OME-Zarr code; tool-specific code (e.g. reading an ilastik `.ilp`) stays in the module that runs the tool, imported by each script; then re-pin the environments (`scripts/pin_zarrsmith.py`). One process per module: the Seqera registry accepts "a single process or named workflow" per module, and nf-core one command per module, so modules cannot share a `resources/usr/bin` | a copy in each module, or several processes in one `main.nf` to share scripts |
+| A rule used inside one module | a function at the top of its `main.nf` (modules may define functions) | a closure repeated in the process |
 | Is an optional value given (not null, not blank) | `Utils.normalizeOptionalText(value)` (Groovy truth: `0` counts as given, unlike `value ?:`) | a local `present` closure |
 
 ## 4. What counts as redundant
@@ -71,7 +77,9 @@ Nextflow.
    another module: a local `def shellQuote = { ... }`, or `present`/`optional`
    closures. Until 2026-12, 20 modules each had their own `shellQuote`; they now
    all call `Utils.shellQuote`. Find new copies with
-   `grep -rn "def [a-zA-Z]* = {" modules subworkflows workflows`.
+   `grep -rn "def [a-zA-Z]* = {" modules subworkflows workflows`. A hand-written
+   `meta.x != null ? "--flag ${meta.x}" : ""` is `Utils.optionalCliArg` too
+   (`grep -rnE '\? "--[a-z_-]+ ' modules`).
 2. **Two versions of one rule that behave differently** (the placeholder check
    above). Keep the more complete one, use it everywhere, and say which won.
 3. **A Utils function Nextflow or Groovy already provides** (section 3): replace

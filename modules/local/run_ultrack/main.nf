@@ -45,8 +45,8 @@ process RUN_ULTRACK {
     def contours_zarr   = resolveZarr(local_contours_zarr, contours_zarr_uri)
     def raw_zarr         = resolveZarr(local_raw_zarr, raw_zarr_uri)
 
-    def t_min_arg = meta.t_min != null ? "--t-min ${meta.t_min}" : ""
-    def t_max_arg = meta.t_max != null ? "--t-max ${meta.t_max}" : ""
+    def t_min_arg = Utils.optionalCliArg('--t-min', meta.t_min)
+    def t_max_arg = Utils.optionalCliArg('--t-max', meta.t_max)
     def config_arg     = config_toml ? "--config-toml ${config_toml}" : ""
     def labels_arg      = labels_zarr    ? "--labels-zarr \"${labels_zarr}\""       : ""
     def foreground_arg  = foreground_zarr ? "--foreground-zarr \"${foreground_zarr}\"" : ""
@@ -54,18 +54,18 @@ process RUN_ULTRACK {
     // Only used when contours_zarr is not given -- derive contours from raw
     // intensity data via robust_invert instead
     def derive_contours_arg = (!contours_zarr && raw_zarr) ? "--derive-contours-from-raw \"${raw_zarr}\"" : ""
-    def foreground_channel_arg = meta.foreground_channel != null ? "--foreground-channel ${meta.foreground_channel}" : ""
+    def foreground_channel_arg = Utils.optionalCliArg('--foreground-channel', meta.foreground_channel)
     def contours_channel_arg   = meta.contours_channel   != null ? "--contours-channel ${meta.contours_channel}"     : ""
     def raw_channel_arg        = meta.raw_channel        != null ? "--raw-channel ${meta.raw_channel}"               : ""
     def min_area_arg      = meta.min_area      != null ? "--min-area ${meta.min_area}"           : ""
     def max_area_arg      = meta.max_area      != null ? "--max-area ${meta.max_area}"            : ""
     def max_distance_arg  = meta.max_distance  != null ? "--max-distance ${meta.max_distance}"    : ""
-    def distance_weight_arg = meta.distance_weight != null ? "--distance-weight ${meta.distance_weight}" : ""
+    def distance_weight_arg = Utils.optionalCliArg('--distance-weight', meta.distance_weight)
     def solution_gap_arg  = meta.solution_gap  != null ? "--solution-gap ${meta.solution_gap}"     : ""
     def time_limit_arg    = meta.time_limit    != null ? "--time-limit ${meta.time_limit}"         : ""
-    def scale_z_arg = meta.scale_z != null ? "--scale-z ${meta.scale_z}" : ""
-    def scale_y_arg = meta.scale_y != null ? "--scale-y ${meta.scale_y}" : ""
-    def scale_x_arg = meta.scale_x != null ? "--scale-x ${meta.scale_x}" : ""
+    def scale_z_arg = Utils.optionalCliArg('--scale-z', meta.scale_z)
+    def scale_y_arg = Utils.optionalCliArg('--scale-y', meta.scale_y)
+    def scale_x_arg = Utils.optionalCliArg('--scale-x', meta.scale_x)
     """
     run_ultrack.py \\
         ${labels_arg} \\

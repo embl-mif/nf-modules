@@ -1,5 +1,7 @@
 name: "tapenade_local_contrast"
+version: "1.0.0"
 description: "Enhance the local contrast of one channel of an OME-Zarr image inside a mask with tapenade's local_contrast_enhancement, and append it as a new channel."
+license: "MIT"
 keywords:
   - zarr
   - ome-zarr

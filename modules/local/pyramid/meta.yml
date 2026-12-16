@@ -1,0 +1,42 @@
+name: "pyramid"
+version: "1.0.0"
+description: "Rebuilds every pyramid level after level 0 of an OME-Zarr image, in place, with `zarrsmith pyramid`, one task per output shard (chunk on zarr v2)."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - pyramid
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - output_zarr:
+      type: directory
+      description: "The OME-Zarr image to update, as staged by Nextflow"
+      pattern: "*.zarr"
+  - method:
+      type: string
+      description: "`mean` (images, probabilities), `nearest` or `mode` (labels); empty: `mean` for images, `nearest` for labels"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - zarr:
+      type: directory
+      description: "The OME-Zarr image to update, as staged by Nextflow"
+      pattern: "*.zarr"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

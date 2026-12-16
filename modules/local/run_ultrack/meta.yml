@@ -1,0 +1,76 @@
+name: "run_ultrack"
+version: "1.0.0"
+description: "Tracks cells over a whole time-lapse with Ultrack (GPU), from either ilastik foreground/contour probabilities or Cellpose/SAM instance labels."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - tracking
+  - ultrack
+tools:
+  - name: "ultrack"
+    description: "Large-scale cell tracking under segmentation uncertainty."
+    homepage: "https://github.com/royerlab/ultrack"
+    documentation: "https://royerlab.github.io/ultrack/"
+    tool_dev_url: "https://github.com/royerlab/ultrack"
+    licence: ["BSD-3-Clause"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - local_labels_zarr:
+      type: directory
+      description: "Instance-label OME-Zarr, or a `NO_*` placeholder when `labels_zarr_uri` is given or probabilities are used"
+      pattern: "*.zarr"
+  - labels_zarr_uri:
+      type: string
+      description: "Instance-label zarr given as a path string (not staged), or empty"
+  - local_foreground_zarr:
+      type: directory
+      description: "ilastik foreground probability OME-Zarr, or a `NO_*` placeholder"
+      pattern: "*.zarr"
+  - foreground_zarr_uri:
+      type: string
+      description: "Foreground probability zarr as a path string, or empty"
+  - local_contours_zarr:
+      type: directory
+      description: "ilastik contour probability OME-Zarr, or a `NO_*` placeholder"
+      pattern: "*.zarr"
+  - contours_zarr_uri:
+      type: string
+      description: "Contour probability zarr as a path string, or empty"
+  - local_raw_zarr:
+      type: directory
+      description: "Raw image OME-Zarr, or a `NO_*` placeholder"
+      pattern: "*.zarr"
+  - raw_zarr_uri:
+      type: string
+      description: "Raw image zarr as a path string, or empty"
+  - output_tracked_zarr:
+      type: directory
+      description: "Preallocated zarr the tracked labels are written to"
+      pattern: "*.zarr"
+  - config_toml:
+      type: file
+      description: "Ultrack configuration"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - tracked_zarr:
+      type: directory
+      description: "Preallocated zarr the tracked labels are written to"
+      pattern: "*.zarr"
+  - tracks:
+      type: file
+      description: "Tracks table"
+  - graph:
+      type: file
+      description: "Lineage graph"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

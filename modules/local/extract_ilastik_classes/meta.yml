@@ -1,0 +1,31 @@
+name: "extract_ilastik_classes"
+version: "1.0.0"
+description: "Reads an ilastik `.ilp` project and reports its class count and class names as JSON."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - ilastik
+tools:
+  - name: "ilastik"
+    description: "Interactive learning and segmentation toolkit (pixel classification)."
+    homepage: "https://www.ilastik.org"
+    documentation: "https://www.ilastik.org/documentation/"
+    tool_dev_url: "https://github.com/ilastik/ilastik"
+    licence: ["GPL-2.0-or-later"]
+input:
+  - project:
+      type: file
+      description: "ilastik project file (`.ilp`)"
+output:
+  - classes:
+      type: file
+      description: "`ilp_classes.json` with `num_channels` and `channel_labels`"
+      pattern: "*.json"
+  - versions:
+      type: file
+      description: "`versions.yml`"
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

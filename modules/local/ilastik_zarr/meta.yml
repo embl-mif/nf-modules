@@ -1,0 +1,56 @@
+name: "ilastik_zarr"
+version: "1.0.0"
+description: "Runs an ilastik pixel-classification project on one tile of an OME-Zarr image, for every timepoint of a range, and writes the probabilities into an existing probability store (made by `ALLOCATE`; `PYRAMID` then builds its pyramid)."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - pixel classification
+  - ilastik
+  - zarrsmith
+tools:
+  - name: "ilastik"
+    description: "Interactive learning and segmentation toolkit (pixel classification)."
+    homepage: "https://www.ilastik.org"
+    documentation: "https://www.ilastik.org/documentation/"
+    tool_dev_url: "https://github.com/ilastik/ilastik"
+    licence: ["GPL-2.0-or-later"]
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - local_input_zarr:
+      type: directory
+      description: "Raw OME-Zarr image, or a `NO_*` sentinel when `input_zarr_uri` is given"
+      pattern: "*.zarr"
+  - input_zarr_uri:
+      type: string
+      description: "Raw image given as a path string (not staged), or empty"
+  - master_output_zarr:
+      type: directory
+      description: "Probability store to write into"
+      pattern: "*.zarr"
+  - project:
+      type: file
+      description: "ilastik project (`.ilp`)"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - zarr:
+      type: directory
+      description: "Probability store to write into"
+      pattern: "*.zarr"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

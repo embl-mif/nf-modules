@@ -1,10 +1,22 @@
+// A sample-sheet value that is set: not blank, and not one of the words used for "not set".
+def isPresent(value) {
+    value != null &&
+        value.toString().trim() &&
+        !['-1', 'none', 'null', 'nan'].contains(value.toString().trim().toLowerCase())
+}
+
+// The command-line options of the meta keys that are set ([key: '--option']), each with its quoted value.
+def presentOptions(meta, Map options) {
+    options.findAll { key, option -> isPresent(meta[key]) }
+        .collectMany { key, option -> [option, Utils.shellQuote(meta[key].toString().trim())] }
+}
+
 process TAPENADE_INTENSITY_NORMALIZE {
     tag "${meta.id}"
     // Every corrected channel is held in memory as float32, plus tapenade's full-size temporaries.
     label 'process_high'
     // tapenade 1.0.2 (normalize_intensity) + ZarrSmith 0.7.1 (core), from the conda environment in
-    // environment.yml only: there is no image with tapenade. The file is the same as the other
-    // tapenade modules', so they all use one environment.
+    // environment.yml only: there is no image with tapenade.
     conda "${moduleDir}/environment.yml"
 
     input:
@@ -28,12 +40,6 @@ process TAPENADE_INTENSITY_NORMALIZE {
 
     def args = task.ext.args ?: ''
 
-    def isPresent = { value ->
-        value != null &&
-        value.toString().trim() &&
-        !['-1', 'none', 'null', 'nan'].contains(value.toString().trim().toLowerCase())
-    }
-
     // The reference, by name or index; a channel called DAPI unless the row says otherwise.
     def reference = isPresent(meta.normalize_reference_channel) ? meta.normalize_reference_channel.toString().trim() : 'DAPI'
 
@@ -48,7 +54,7 @@ process TAPENADE_INTENSITY_NORMALIZE {
         commandParts.addAll(['--labels', Utils.shellQuote(labels_zarr)])
     }
 
-    [
+    commandParts.addAll(presentOptions(meta, [
         normalize_channels        : '--channels',
         normalize_wavelengths     : '--wavelengths',
         normalize_resolution_level: '--level',
@@ -57,11 +63,7 @@ process TAPENADE_INTENSITY_NORMALIZE {
         normalize_smooth_channels : '--smooth_channels',
         normalize_smooth_sigma    : '--smooth_sigma',
         normalize_smooth_suffix   : '--smooth_suffix'
-    ].each { key, option ->
-        if (isPresent(meta[key])) {
-            commandParts.addAll([option, Utils.shellQuote(meta[key].toString().trim())])
-        }
-    }
+    ]))
 
     def command = commandParts.join(' ')
 

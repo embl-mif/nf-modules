@@ -1,5 +1,7 @@
 name: "tapenade_intensity_normalize"
+version: "1.0.0"
 description: "Correct the intensity loss with depth of the channels of an OME-Zarr image against a reference channel with tapenade's normalize_intensity, inside a mask, and write them as a float32 OME-Zarr."
+license: "MIT"
 keywords:
   - zarr
   - ome-zarr

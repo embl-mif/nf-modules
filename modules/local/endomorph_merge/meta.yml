@@ -1,0 +1,37 @@
+name: "endomorph_merge"
+version: "1.0.0"
+description: "Merges the per-dataset endo_morph CSVs into one per-cell CSV, one per-image summary CSV and one per-gap CSV (header of the first file kept), and copies them to `merged_dir`."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - csv
+input:
+  - cells_csvs:
+      type: file
+      description: "All per-cell CSVs"
+  - summary_csvs:
+      type: file
+      description: "All per-image summary CSVs"
+  - gaps_csvs:
+      type: file
+      description: "All per-gap CSVs"
+  - merged_dir:
+      type: string
+      description: "Directory the merged files are published to"
+output:
+  - endomorph_cells_merged.csv:
+      type: file
+      description: "All per-cell rows, header of the first file kept"
+      pattern: "endomorph_cells_merged.csv"
+  - endomorph_summary_merged.csv:
+      type: file
+      description: "All per-image summary rows"
+      pattern: "endomorph_summary_merged.csv"
+  - endomorph_gaps_merged.csv:
+      type: file
+      description: "All per-gap rows"
+      pattern: "endomorph_gaps_merged.csv"
+authors:
+  - "nvivanco"
+  - "grinic"

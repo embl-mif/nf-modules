@@ -1,0 +1,37 @@
+name: "check_input"
+version: "1.0.0"
+description: "Decides whether an OME-Zarr input can be used as it is, or must be converted first."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - validation
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - local_image:
+      type: directory
+      description: "The OME-Zarr (or a `NO_*` sentinel when given by URI)"
+      pattern: "*.zarr"
+  - image_uri:
+      type: string
+      description: "URI of the OME-Zarr (`https://`, `s3://`, `gs://`, read with `params.storage_options`), or empty"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - report:
+      type: file
+      description: "`<id>_input_check.json`: verdict, reasons, warnings, and the image's NGFF version, axes, levels, shape, chunks, data type and channel names"
+      pattern: "*.json"
+authors:
+  - "nvivanco"

@@ -1,5 +1,7 @@
 name: "conversion"
+version: "1.0.0"
 description: "Convert microscope datasets listed in a ZarrSmith batch CSV into OME-Zarr stores."
+license: "MIT"
 keywords:
   - zarr
   - microscopy

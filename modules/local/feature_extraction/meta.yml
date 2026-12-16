@@ -1,0 +1,42 @@
+name: "feature_extraction"
+version: "1.0.0"
+description: "Measures every label of a label OME-Zarr against an intensity OME-Zarr with `skimage.measure.regionprops` (shape properties plus per-channel intensities) and writes one CSV row per label, with `zarrsmith measure`."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - features
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - intensity_zarr:
+      type: directory
+      description: "Intensity OME-Zarr"
+      pattern: "*.zarr"
+  - labels_zarr:
+      type: directory
+      description: "Label OME-Zarr"
+      pattern: "*.zarr"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - csv:
+      type: file
+      description: "Feature table (`meta.features_output_name`)"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

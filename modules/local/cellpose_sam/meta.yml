@@ -1,0 +1,48 @@
+name: "cellpose_sam"
+version: "1.0.0"
+description: "Cellpose-SAM for OME-Zarr images only: it reads an OME-Zarr image (local, or remote at `https://`, `s3://`, `gs://`) and writes OME-Zarr labels."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - segmentation
+  - cellpose
+  - zarrsmith
+tools:
+  - name: "cellpose"
+    description: "Cellpose-SAM: generalist cell and nucleus segmentation."
+    homepage: "https://github.com/MouseLand/cellpose"
+    documentation: "https://cellpose.readthedocs.io/"
+    tool_dev_url: "https://github.com/MouseLand/cellpose"
+    licence: ["BSD-3-Clause"]
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - local_image:
+      type: directory
+      description: "Local OME-Zarr to segment"
+      pattern: "*.zarr"
+  - image_uri:
+      type: string
+      description: "Image given as a value instead of `local_image`: a local path, or a remote OME-Zarr (`https://`, `s3://`, `gs://`; ZarrSmith after 0.7.0), read in place with `params.storage_options`"
+  - pretrained_cellpose_model:
+      type: file
+      description: "Optional custom Cellpose model file"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - labels:
+      type: directory
+      description: "Label OME-Zarr (`meta.zarr_output`, default `<id>_labels.ome.zarr`)"
+      pattern: "*.zarr"
+authors:
+  - "nvivanco"
+  - "grinic"

@@ -1,0 +1,39 @@
+name: "resample"
+version: "1.0.0"
+description: "Changes the pixel size of an OME-Zarr image with `zarrsmith resample`, rescaling the data accordingly."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - resampling
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - input_zarr:
+      type: directory
+      description: "Input OME-Zarr, or a `NO_*` sentinel with `meta.input_uri`: a remote image (`https://`, `s3://`, `gs://`) read in place, with `params.storage_options`"
+      pattern: "*.zarr"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - zarr:
+      type: directory
+      description: "Resampled OME-Zarr (`meta.zarr_output`)"
+      pattern: "*.zarr"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

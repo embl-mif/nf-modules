@@ -1,0 +1,33 @@
+name: "label_solver"
+version: "1.0.0"
+description: "Concatenates the local graphs of all tiles of one source image and solves a single multicut problem, producing the global label mapping used to stitch per-tile segmentations."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - stitching
+  - multicut
+tools:
+  - name: "nifty"
+    description: "Graph-based segmentation algorithms; multicut solver used to stitch tile labels."
+    homepage: "https://github.com/DerThorsten/nifty"
+    tool_dev_url: "https://github.com/DerThorsten/nifty"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - local_graphs:
+      type: file
+      description: "All `local_graph.json` files of the image, or of one timepoint of a time-lapse (from `LOCAL_LABEL_MATCHER`)"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - global_mapping:
+      type: file
+      description: "Global label mapping (`*.json`, `{\"offset id\": new_id}`)"
+      pattern: "*.json"
+authors:
+  - "nvivanco"
+  - "grinic"

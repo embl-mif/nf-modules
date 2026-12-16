@@ -28,19 +28,12 @@ import zarr
 import zarrsmith.microscope_manager as mm
 from tapenade.preprocessing import compute_mask
 from zarrsmith.utils.axes import metadata_axes, metadata_axis_size
+from zarrsmith.utils.options import parse_bool
 from zarrsmith.utils.labels import resolve_channel
+from zarrsmith.utils.resize import resize_nearest
 
 METHODS = ("snp otsu", "otsu", "threshold")
 POST_PROCESSING = ("none", "fill_holes", "convex_hull")
-
-
-def str2bool(value):
-    text = str(value).strip().lower()
-    if text in ("true", "1", "yes", "y"):
-        return True
-    if text in ("false", "0", "no", "n"):
-        return False
-    raise argparse.ArgumentTypeError(f"Expected true or false, got {value!r}.")
 
 
 def parse_args():
@@ -73,32 +66,15 @@ def parse_args():
     parser.add_argument("--post_processing", choices=POST_PROCESSING, default="fill_holes",
                         help="fill_holes (3D, then each plane along every axis), convex_hull, or none. "
                              "Default: fill_holes.")
-    parser.add_argument("--keep_largest_cc", type=str2bool, default=True,
+    parser.add_argument("--keep_largest_cc", type=parse_bool, default=True,
                         help="Keep only the largest connected component. Default: true.")
-    parser.add_argument("--registered_image", type=str2bool, default=False,
+    parser.add_argument("--registered_image", type=parse_bool, default=False,
                         help="snp otsu only: ignore zero voxels (e.g. padding of a registered image). "
                              "Default: false.")
     parser.add_argument("--n_erosion_steps", type=int, default=0,
                         help="Binary erosion iterations after post-processing (the image border is "
                              "not eroded). Default: 0.")
     return parser.parse_args()
-
-
-def nearest_resize(mask, shape, axes):
-    """Nearest-neighbour resize of ``mask`` to ``shape`` by pixel centres (output voxel i samples
-    input voxel floor((i + 0.5) * n_in / n_out)); t is never resized. Only the output is allocated."""
-    if mask.shape == tuple(shape):
-        return mask
-    index = []
-    for ax, n_in, n_out in zip(axes, mask.shape, shape):
-        if ax == "t":
-            if n_in != n_out:
-                raise ValueError(f"Timepoints differ between levels ({n_in} vs {n_out}).")
-            index.append(np.arange(n_in))
-        else:
-            idx = np.floor((np.arange(n_out) + 0.5) * n_in / n_out).astype(np.int64)
-            index.append(np.minimum(idx, n_in - 1))
-    return mask[np.ix_(*index)]
 
 
 def drop_axis_per_level(values, i):
@@ -175,7 +151,7 @@ def main():
         level = da.asarray(image.data[k])
         shape = tuple(n for i, n in enumerate(level.shape) if i != c_index)
         chunks = tuple(int(ch[0]) for i, ch in enumerate(level.chunks) if i != c_index)
-        array = canonical if k == args.level else nearest_resize(canonical, shape, out_axes)
+        array = canonical if k == args.level else resize_nearest(canonical, shape, out_axes)
         out_levels.append(da.from_array(array, chunks=chunks))
 
     metadata = copy.deepcopy(image.metadata)

@@ -34,15 +34,7 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage
 from scipy.ndimage import gaussian_filter
-
-
-def str2bool(value):
-    text = str(value).strip().lower()
-    if text in ("true", "1", "yes", "y"):
-        return True
-    if text in ("false", "0", "no", "n"):
-        return False
-    raise argparse.ArgumentTypeError(f"Expected true or false, got {value!r}.")
+from zarrsmith.utils.options import parse_bool
 
 
 def parse_args():
@@ -51,7 +43,7 @@ def parse_args():
     parser.add_argument("--id", required=True, help="Sample name (first column).")
     parser.add_argument("--output", required=True, type=Path, help="Output CSV.")
     parser.add_argument("--level", type=int, default=0, help="Pyramid level of the mask. Default: 0.")
-    parser.add_argument("--smooth", type=str2bool, default=True, help="Smooth the mask. Default: true.")
+    parser.add_argument("--smooth", type=parse_bool, default=True, help="Smooth the mask. Default: true.")
     parser.add_argument("--smooth_sigma", type=float, default=8.0,
                         help="Gaussian sigma of the smoothing, in voxels of --level. Default: 8.")
     parser.add_argument("--smooth_threshold", type=float, default=0.4,
@@ -65,7 +57,7 @@ def parse_args():
                         help="Sampling step of the tissue height along PC3, in physical units. Default: 0.7.")
     parser.add_argument("--footprint_closing_size", type=int, default=3,
                         help="Size of the binary closing of the rasterised footprint (1: none). Default: 3.")
-    parser.add_argument("--fill_footprint_holes", type=str2bool, default=True,
+    parser.add_argument("--fill_footprint_holes", type=parse_bool, default=True,
                         help="Fill the holes of the footprint. Default: true.")
     return parser.parse_args()
 

@@ -45,6 +45,9 @@ from pathlib import Path
 
 import numpy as np
 import zarrsmith.microscope_manager as mm
+from zarrsmith.utils.options import parse_list
+from zarrsmith.utils.axes import max_plane, recorded_voxel_size, spatial_units
+from zarrsmith.utils.labels import fit_shape, label_plane, resolve_channel
 from scipy import ndimage as ndi
 from skimage.measure import regionprops
 
@@ -145,14 +148,8 @@ def parse_args():
     return parser.parse_args()
 
 
-def parse_token_list(text: str | None) -> list[str]:
-    if not text:
-        return []
-    return [token for token in re.split(r"[;,\s]+", text.strip()) if token]
-
-
 def parse_ring_depths(text: str) -> tuple[float, ...]:
-    depths = tuple(float(token) for token in parse_token_list(text))
+    depths = tuple(float(token) for token in parse_list(text))
     if not depths:
         raise ValueError("--ring-depths needs at least one value")
     if any(d <= 0 for d in depths) or any(a >= b for a, b in zip(depths, depths[1:])):
@@ -165,98 +162,17 @@ def parse_ring_depths(text: str) -> tuple[float, ...]:
 def find_nucleus_channel(spec: str | None, channel_names: list[str]) -> int | None:
     """Index of the nuclear-stain channel: an explicit index/name, 'auto' (the channel named
     like Hoechst/DAPI, preferring '..._clean'), or None ('none'/blank)."""
-    tokens = parse_token_list(spec)
+    tokens = parse_list(spec)
     if not tokens or tokens[0].lower() == "none":
         return None
     if tokens[0].lower() == "auto":
         matches = [i for i, name in enumerate(channel_names) if re.search(r"hoechst|dapi", name, re.IGNORECASE)]
         clean = [i for i in matches if "clean" in channel_names[i].lower()]
         return (clean or matches or [None])[0]
-    return resolve_channels(tokens[:1], channel_names)[0]
-
-
-def resolve_channels(specs: list[str], channel_names: list[str]) -> list[int]:
-    """Channel indices for `specs`: each an index or an exact channel name."""
-    indices = []
-    for spec in specs:
-        if spec.lstrip("-").isdigit():
-            idx = int(spec)
-            if not -len(channel_names) <= idx < len(channel_names):
-                raise ValueError(f"channel index {idx} out of range {channel_names}")
-            indices.append(idx % len(channel_names))
-        elif spec in channel_names:
-            indices.append(channel_names.index(spec))
-        else:
-            raise ValueError(f"channel '{spec}' not found in {channel_names}")
-    return indices
+    return resolve_channel(tokens[0], channel_names, len(channel_names))
 
 
 # --- loading -----------------------------------------------------------------
-
-
-def extract_plane(level_data, axes: str, t: int, keep_channel: bool) -> np.ndarray:
-    """Select timepoint `t`, max-project Z if present, and return (C, Y, X) or (Y, X)."""
-    axes = axes.lower()
-    indexer = [t if ax == "t" else slice(None) for ax in axes]
-    arr = level_data[tuple(indexer)]
-    axes = axes.replace("t", "")
-
-    if "z" in axes:
-        z_ax = axes.index("z")
-        arr = arr.max(axis=z_ax)
-        axes = axes.replace("z", "")
-
-    if keep_channel:
-        if "c" not in axes:
-            arr = arr[None]
-            axes = "c" + axes
-        order = [axes.index(a) for a in "cyx"]
-    else:
-        if "c" in axes:
-            c_ax = axes.index("c")
-            if arr.shape[c_ax] != 1:
-                raise ValueError(f"Expected a single channel, got {arr.shape[c_ax]}")
-            arr = arr.take(0, axis=c_ax)
-            axes = axes.replace("c", "")
-        order = [axes.index(a) for a in "yx"]
-
-    arr = arr.transpose(order)
-    return np.asarray(arr.compute() if hasattr(arr, "compute") else arr)
-
-
-def pixel_size(metadata: dict, level: int) -> tuple[tuple[float, float], str | None]:
-    spatial_axes = [ax for ax in metadata["axes"] if ax in "zyx"]
-    scales = metadata["scales"][level]
-    units = metadata.get("units") or [None] * len(spatial_axes)
-    py = float(scales[spatial_axes.index("y")])
-    px = float(scales[spatial_axes.index("x")])
-    unit = units[spatial_axes.index("x")]
-    return (py, px), unit
-
-
-def match_shape(array: np.ndarray, target_shape: tuple[int, ...]) -> np.ndarray:
-    """Crop/zero-pad `array` at the high end of each axis to `target_shape`.
-
-    Independently-built multiscale pyramids can round a coarse level's
-    dimensions a pixel or two differently even from the same base image.
-    """
-    if array.shape == target_shape:
-        return array
-    if array.ndim != len(target_shape):
-        raise ValueError(f"Rank mismatch: array shape {array.shape} vs target {target_shape}")
-
-    adjusted = array
-    for axis, target in enumerate(target_shape):
-        current = adjusted.shape[axis]
-        if current > target:
-            slicer = [slice(None)] * adjusted.ndim
-            slicer[axis] = slice(0, target)
-            adjusted = adjusted[tuple(slicer)]
-        elif current < target:
-            pad_width = [(0, 0)] * adjusted.ndim
-            pad_width[axis] = (0, target - current)
-            adjusted = np.pad(adjusted, pad_width=pad_width, mode="constant", constant_values=0)
-    return adjusted
 
 
 # --- bands ---------------------------------------------------------------------
@@ -544,11 +460,10 @@ def main():
             f"--intensity-resolution-level {args.intensity_resolution_level} is out of "
             f"range for input with {len(intensity_source.data)} level(s)"
         )
-    image = extract_plane(
-        intensity_source.data[args.intensity_resolution_level], intensity_md["axes"], args.timepoint,
-        keep_channel=True,
-    )
-    (py, px), unit = pixel_size(intensity_md, args.intensity_resolution_level)
+    image = max_plane(
+        intensity_source.data[args.intensity_resolution_level], intensity_md["axes"], args.timepoint)
+    voxel = recorded_voxel_size(intensity_md, args.intensity_resolution_level)  # None for an axis the file did not record: pixels
+    (py, px), unit = (voxel["y"] or 1.0, voxel["x"] or 1.0), spatial_units(intensity_md).get("x")
     channel_names = list(intensity_md.get("channel_names") or [f"Channel {i}" for i in range(image.shape[0])])
 
     source = mm.ZarrManager(str(args.labels))
@@ -557,14 +472,12 @@ def main():
             f"--resolution-level {args.resolution_level} is out of range for "
             f"input with {len(source.data)} level(s)"
         )
-    labels = extract_plane(
-        source.data[args.resolution_level], source.metadata["axes"], args.timepoint, keep_channel=False,
-    )
+    labels = label_plane(source, args.resolution_level, args.timepoint, name="--labels")
     if not np.issubdtype(labels.dtype, np.integer):
         labels = labels.astype(np.int64)
     if labels.shape != image.shape[1:]:
         print(f"Adjusting labels shape from {labels.shape} to {image.shape[1:]} (pyramid rounding mismatch)")
-        labels = match_shape(labels, image.shape[1:])
+        labels = fit_shape(labels, image.shape[1:])
 
     region_image, n_measured, n_total = paint_bands(labels, depths, args.border_margin)
 
@@ -572,25 +485,23 @@ def main():
     nuc_image, nuc_names = image, channel_names
     if args.empty_nucleus_zarr:
         nuc_source = mm.ZarrManager(str(args.empty_nucleus_zarr))
-        nuc_image = extract_plane(
-            nuc_source.data[args.intensity_resolution_level], nuc_source.metadata["axes"], args.timepoint,
-            keep_channel=True,
-        )
+        nuc_image = max_plane(
+            nuc_source.data[args.intensity_resolution_level], nuc_source.metadata["axes"], args.timepoint)
         nuc_names = list(nuc_source.metadata.get("channel_names")
                          or [f"Channel {i}" for i in range(nuc_image.shape[0])])
         nuc_source.close()
     nucleus_idx = find_nucleus_channel(args.empty_nucleus_channel, nuc_names)
     nucleus_name = nuc_names[nucleus_idx] if nucleus_idx is not None else None
 
-    specs = parse_token_list(args.empty_channels)
-    empty_channels = resolve_channels(specs, channel_names) if specs else list(range(image.shape[0]))
+    specs = parse_list(args.empty_channels)
+    empty_channels = [resolve_channel(spec, channel_names, len(channel_names)) for spec in specs] if specs else list(range(image.shape[0]))
     nucleus_channel = None
     if nucleus_idx is not None:
         # The nuclear stain (or the source of a "_clean" channel) is never a gap channel.
         source_name = re.sub(r"_clean$", "", nucleus_name)
         empty_channels = [c for c in empty_channels if channel_names[c] not in (nucleus_name, source_name)]
         # Appended after the intensity channels so the channel indices above stay valid.
-        image = np.concatenate([image, match_shape(nuc_image[nucleus_idx], image.shape[1:])[None]])
+        image = np.concatenate([image, fit_shape(nuc_image[nucleus_idx], image.shape[1:])[None]])
         nucleus_channel = image.shape[0] - 1
         print(f"Empty-area nucleus veto channel: {nucleus_name}")
     if not empty_channels:

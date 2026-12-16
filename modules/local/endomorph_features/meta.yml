@@ -1,0 +1,52 @@
+name: "endomorph_features"
+version: "1.0.0"
+description: "Measures per-cell morphology (area, perimeter, aspect ratio, orientation) and the mean intensity of every measured channel in each band R1..RN and over the whole cell, the centroid and area of every gap not touching the image border (label `N+1` of the regions zarr; `N+3` gaps are excluded), and writes the per-image summary (cell and gap counts and empty-area statistics, read from the regions zarr)."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - features
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - intensity_zarr:
+      type: directory
+      description: "Intensity OME-Zarr (the MIP)"
+      pattern: "*.zarr"
+  - labels_zarr:
+      type: directory
+      description: "Final cell labels"
+      pattern: "*.zarr"
+  - regions_zarr:
+      type: directory
+      description: "Bands + empty-area labels from `ENDOMORPH_REGIONS`"
+      pattern: "*.zarr"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - cells_csv:
+      type: file
+      description: "Per-cell CSV (`meta.csv_output`, default `<id>_endomorph_cells.csv`)"
+  - summary_csv:
+      type: file
+      description: "Per-image summary CSV (`meta.summary_csv_output`, default `<id>_endomorph_summary.csv`)"
+  - gaps_csv:
+      type: file
+      description: "Per-gap CSV (`meta.gaps_csv_output`, default `<id>_endomorph_gaps.csv`)"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

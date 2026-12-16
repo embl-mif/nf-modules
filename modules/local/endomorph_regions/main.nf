@@ -22,24 +22,24 @@ process ENDOMORPH_REGIONS {
     empty_qc_json = "${meta.id}_endomorph_empty_qc.json"
 
 
-    def levelArg = meta.endomorph_labels_resolution_level != null ? "--resolution-level ${meta.endomorph_labels_resolution_level}" : ""
-    def intensityLevelArg = meta.endomorph_intensity_resolution_level != null ? "--intensity-resolution-level ${meta.endomorph_intensity_resolution_level}" : ""
-    def timepointArg = meta.endomorph_timepoint != null ? "--timepoint ${meta.endomorph_timepoint}" : ""
-    def ringDepthsArg = meta.endomorph_ring_depths ? "--ring-depths ${Utils.shellQuote(meta.endomorph_ring_depths)}" : ""
-    def borderMarginArg = meta.endomorph_border_margin != null ? "--border-margin ${meta.endomorph_border_margin}" : ""
-    def emptyChannelsArg = meta.endomorph_empty_channels ? "--empty-channels ${Utils.shellQuote(meta.endomorph_empty_channels)}" : ""
-    def emptySmoothingArg = meta.endomorph_empty_smoothing != null ? "--empty-smoothing ${meta.endomorph_empty_smoothing}" : ""
-    def emptyMinAreaArg = meta.endomorph_empty_min_area != null ? "--empty-min-area ${meta.endomorph_empty_min_area}" : ""
-    def emptySeedPercentileArg = meta.endomorph_empty_seed_percentile != null ? "--empty-seed-percentile ${meta.endomorph_empty_seed_percentile}" : ""
-    def emptyMinContrastArg = meta.endomorph_empty_min_contrast != null ? "--empty-min-contrast ${meta.endomorph_empty_min_contrast}" : ""
-    def emptyNucleusChannelArg = meta.endomorph_empty_nucleus_channel ? "--empty-nucleus-channel ${Utils.shellQuote(meta.endomorph_empty_nucleus_channel)}" : ""
-    def emptyNucleusFactorArg = meta.endomorph_empty_nucleus_factor != null ? "--empty-nucleus-factor ${meta.endomorph_empty_nucleus_factor}" : ""
-    def emptyCoreMinAreaArg = meta.endomorph_empty_core_min_area != null ? "--empty-core-min-area ${meta.endomorph_empty_core_min_area}" : ""
-    def emptyCellPercentileArg = meta.endomorph_empty_cell_percentile != null ? "--empty-cell-percentile ${meta.endomorph_empty_cell_percentile}" : ""
-    def emptyCoreThresholdArg = meta.endomorph_empty_core_threshold != null ? "--empty-core-threshold ${meta.endomorph_empty_core_threshold}" : ""
-    def emptyEdgeThresholdArg = meta.endomorph_empty_edge_threshold != null ? "--empty-edge-threshold ${meta.endomorph_empty_edge_threshold}" : ""
-    def emptyMaxFloorRatioArg = meta.endomorph_empty_max_floor_ratio != null ? "--empty-max-floor-ratio ${meta.endomorph_empty_max_floor_ratio}" : ""
-    def emptyBorderMarginArg = meta.endomorph_empty_border_margin != null ? "--empty-border-margin ${meta.endomorph_empty_border_margin}" : ""
+    def levelArg = Utils.optionalCliArg('--resolution-level', meta.endomorph_labels_resolution_level)
+    def intensityLevelArg = Utils.optionalCliArg('--intensity-resolution-level', meta.endomorph_intensity_resolution_level)
+    def timepointArg = Utils.optionalCliArg('--timepoint', meta.endomorph_timepoint)
+    def ringDepthsArg = Utils.optionalCliArg('--ring-depths', meta.endomorph_ring_depths, true)
+    def borderMarginArg = Utils.optionalCliArg('--border-margin', meta.endomorph_border_margin)
+    def emptyChannelsArg = Utils.optionalCliArg('--empty-channels', meta.endomorph_empty_channels, true)
+    def emptySmoothingArg = Utils.optionalCliArg('--empty-smoothing', meta.endomorph_empty_smoothing)
+    def emptyMinAreaArg = Utils.optionalCliArg('--empty-min-area', meta.endomorph_empty_min_area)
+    def emptySeedPercentileArg = Utils.optionalCliArg('--empty-seed-percentile', meta.endomorph_empty_seed_percentile)
+    def emptyMinContrastArg = Utils.optionalCliArg('--empty-min-contrast', meta.endomorph_empty_min_contrast)
+    def emptyNucleusChannelArg = Utils.optionalCliArg('--empty-nucleus-channel', meta.endomorph_empty_nucleus_channel, true)
+    def emptyNucleusFactorArg = Utils.optionalCliArg('--empty-nucleus-factor', meta.endomorph_empty_nucleus_factor)
+    def emptyCoreMinAreaArg = Utils.optionalCliArg('--empty-core-min-area', meta.endomorph_empty_core_min_area)
+    def emptyCellPercentileArg = Utils.optionalCliArg('--empty-cell-percentile', meta.endomorph_empty_cell_percentile)
+    def emptyCoreThresholdArg = Utils.optionalCliArg('--empty-core-threshold', meta.endomorph_empty_core_threshold)
+    def emptyEdgeThresholdArg = Utils.optionalCliArg('--empty-edge-threshold', meta.endomorph_empty_edge_threshold)
+    def emptyMaxFloorRatioArg = Utils.optionalCliArg('--empty-max-floor-ratio', meta.endomorph_empty_max_floor_ratio)
+    def emptyBorderMarginArg = Utils.optionalCliArg('--empty-border-margin', meta.endomorph_empty_border_margin)
 
     """
     mkdir -p \$(dirname ${Utils.shellQuote(output_zarr)})

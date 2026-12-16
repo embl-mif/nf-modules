@@ -32,10 +32,10 @@ import dask.array as da
 import numpy as np
 import zarr
 import zarrsmith.microscope_manager as mm
-from skimage.transform import resize
 from tapenade.preprocessing import local_contrast_enhancement
 from zarrsmith.utils.axes import metadata_axes
 from zarrsmith.utils.labels import resolve_channel
+from zarrsmith.utils.resize import resize_linear, resize_nearest
 
 
 def parse_args():
@@ -64,36 +64,6 @@ def parse_args():
     return parser.parse_args()
 
 
-def nearest_resize(mask, shape, axes):
-    """Nearest-neighbour resize of ``mask`` to ``shape`` by pixel centres; t is never resized."""
-    if mask.shape == tuple(shape):
-        return mask
-    index = []
-    for ax, n_in, n_out in zip(axes, mask.shape, shape):
-        if ax == "t":
-            if n_in != n_out:
-                raise ValueError(f"The mask and the image have different timepoints ({n_in} vs {n_out}).")
-            index.append(np.arange(n_in))
-        else:
-            idx = np.floor((np.arange(n_out) + 0.5) * n_in / n_out).astype(np.int64)
-            index.append(np.minimum(idx, n_in - 1))
-    return mask[np.ix_(*index)]
-
-
-def linear_resize(array, shape, axes):
-    """Linear resize to ``shape``, anti-aliased where it shrinks; t is never resized."""
-    if array.shape == tuple(shape):
-        return array
-    kwargs = dict(order=1, preserve_range=True,
-                  anti_aliasing=any(n_out < n_in for n_in, n_out in zip(array.shape, shape)))
-    if "t" not in axes:
-        return resize(array, shape, **kwargs).astype(np.float32)
-    ti = axes.index("t")
-    frame_shape = tuple(n for i, n in enumerate(shape) if i != ti)
-    return np.stack([resize(np.take(array, t, axis=ti), frame_shape, **kwargs).astype(np.float32)
-                     for t in range(array.shape[ti])], axis=ti)
-
-
 def to_dtype(unit, dtype):
     """[0, 1] values in ``dtype``: scaled to the full range of an integer type."""
     dtype = np.dtype(dtype)
@@ -108,7 +78,7 @@ def mask_at(mask_image, shape, axes):
     for level in mask_image.data:
         if tuple(level.shape) == tuple(shape):
             return np.asarray(level) != 0
-    return nearest_resize(np.asarray(mask_image.data[0]) != 0, shape, axes)
+    return resize_nearest(np.asarray(mask_image.data[0]) != 0, shape, axes)
 
 
 def main():
@@ -182,7 +152,7 @@ def main():
     out_levels = []
     for k, level in enumerate(data_levels):
         target = tuple(n for i, n in enumerate(level.shape) if i != c_axis)
-        unit = canonical if k == args.level else linear_resize(canonical, target, out_axes)
+        unit = canonical if k == args.level else resize_linear(canonical, target, out_axes)
         channel = np.expand_dims(to_dtype(unit, dtype), axis=c_axis)
         chunks = tuple(1 if i == c_axis else int(ch[0]) for i, ch in enumerate(level.chunks))
         out_levels.append(da.concatenate([level, da.from_array(channel, chunks=chunks)], axis=c_axis))

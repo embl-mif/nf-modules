@@ -1,0 +1,50 @@
+name: "endomorph_regions"
+version: "1.0.0"
+description: "Builds one label OME-Zarr with, for every cell not touching the image border, N nested edge-distance bands (`1`..`N` = R1..RN, any number N >= 1 of ring depths), plus the empty area (`N+1`) and not-imaged area (`N+2`) estimated from the fluorescence of the given channels."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - labels
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - labels_zarr:
+      type: directory
+      description: "Final cell labels"
+      pattern: "*.zarr"
+  - intensity_zarr:
+      type: directory
+      description: "Intensity OME-Zarr (the MIP, not the cleaned image)"
+      pattern: "*.zarr"
+  - nucleus_zarr:
+      type: directory
+      description: "Clean-channel OME-Zarr: its nuclear channel (`meta.endomorph_empty_nucleus_channel`, default the `..._clean` Hoechst/DAPI channel) marks host nuclei, which are never empty"
+      pattern: "*.zarr"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - zarr:
+      type: directory
+      description: "Regions label zarr (`meta.zarr_output`)"
+      pattern: "*.zarr"
+  - qc:
+      type: file
+      description: "QC diagnostics of the empty-area estimation (work dir, not used downstream)"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

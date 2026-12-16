@@ -1,0 +1,38 @@
+name: "tileconstructor"
+version: "1.0.0"
+description: "Splits an OME-Zarr image into a regular grid of (optionally overlapping) tiles and writes their bounds, in voxels as half-open `[min, max)` intervals, to a CSV."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - tiling
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - local_image:
+      type: directory
+      description: "Source OME-Zarr (or a `NO_*` sentinel when given by URI)"
+      pattern: "*.zarr"
+  - image_uri:
+      type: string
+      description: "URI of the source OME-Zarr (`https://`, `s3://`, `gs://`, read in place with `params.storage_options`), or empty"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - tiles:
+      type: file
+      description: "Tile table (`*_tiles.csv`). `tile_size_<ax>`/`tile_overlap_<ax>` are the planned values; an axis left whole reports its ROI length and overlap 0"
+      pattern: "*_tiles.csv"
+authors:
+  - "nvivanco"
+  - "grinic"

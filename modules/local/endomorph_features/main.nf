@@ -22,11 +22,11 @@ process ENDOMORPH_FEATURES {
     output_gaps_csv_link = new File(output_gaps_csv.toString()).name
 
 
-    def intensityLevelArg = meta.endomorph_intensity_resolution_level != null ? "--intensity-resolution-level ${meta.endomorph_intensity_resolution_level}" : ""
-    def labelsLevelArg = meta.endomorph_labels_resolution_level != null ? "--labels-resolution-level ${meta.endomorph_labels_resolution_level}" : ""
-    def timepointArg = meta.endomorph_timepoint != null ? "--timepoint ${meta.endomorph_timepoint}" : ""
-    def ringDepthsArg = meta.endomorph_ring_depths ? "--ring-depths ${Utils.shellQuote(meta.endomorph_ring_depths)}" : ""
-    def measureChannelsArg = meta.endomorph_measure_channels ? "--measure-channels ${Utils.shellQuote(meta.endomorph_measure_channels)}" : ""
+    def intensityLevelArg = Utils.optionalCliArg('--intensity-resolution-level', meta.endomorph_intensity_resolution_level)
+    def labelsLevelArg = Utils.optionalCliArg('--labels-resolution-level', meta.endomorph_labels_resolution_level)
+    def timepointArg = Utils.optionalCliArg('--timepoint', meta.endomorph_timepoint)
+    def ringDepthsArg = Utils.optionalCliArg('--ring-depths', meta.endomorph_ring_depths, true)
+    def measureChannelsArg = Utils.optionalCliArg('--measure-channels', meta.endomorph_measure_channels, true)
 
     """
     if [ -e ${Utils.shellQuote(output_csv)} ] && [ -e ${Utils.shellQuote(output_summary_csv)} ] && [ -e ${Utils.shellQuote(output_gaps_csv)} ]; then

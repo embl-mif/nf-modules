@@ -1,0 +1,46 @@
+name: "filter"
+version: "1.0.0"
+description: "Keeps only the labels whose row in a measurements CSV satisfies the area / property limits, relabels the survivors to `1..N` consistently across all pyramid levels, and writes the filtered label OME-Zarr and the matching filtered CSV, with `zarrsmith filter-labels`."
+license: "MIT"
+keywords:
+  - ome-zarr
+  - microscopy
+  - labels
+  - filtering
+  - zarrsmith
+tools:
+  - name: "zarrsmith"
+    description: "Python library for converting MIF microscope file formats into OME-Zarr, and processing OME-Zarr images."
+    homepage: "https://github.com/embl-mif/zarrsmith"
+    documentation: "https://embl-mif.github.io/zarrsmith/"
+    tool_dev_url: "https://github.com/embl-mif/zarrsmith"
+    licence: ["MIT"]
+input:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - labels_zarr:
+      type: directory
+      description: "Label OME-Zarr to filter"
+      pattern: "*.zarr"
+  - csv_file:
+      type: file
+      description: "Per-label measurements (from `FEATURE_EXTRACTION`)"
+output:
+  - meta:
+      type: map
+      description: "Groovy Map containing sample information (`id` and the module's settings, see README.md)."
+  - labels_zarr:
+      type: directory
+      description: "Filtered label OME-Zarr, labels relabelled 1..N on every level"
+      pattern: "*.zarr"
+  - csv:
+      type: file
+      description: "Kept rows of the measurements CSV, with `original_label`"
+  - versions:
+      type: file
+      description: "File containing software versions."
+      pattern: "versions.yml"
+authors:
+  - "nvivanco"
+  - "grinic"

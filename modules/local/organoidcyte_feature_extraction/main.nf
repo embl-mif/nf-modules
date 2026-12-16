@@ -22,15 +22,15 @@ process ORGANOIDCYTE_FEATURE_EXTRACTION {
     output_csv_link = new File(output_csv.toString()).name
 
 
-    def intensityLevelArg = meta.features_intensity_resolution_level != null ? "--intensity-resolution-level ${meta.features_intensity_resolution_level}" : ""
-    def labelsLevelArg = meta.features_labels_resolution_level != null ? "--labels-resolution-level ${meta.features_labels_resolution_level}" : ""
-    def channelsArg = meta.features_channels ? "--channels ${Utils.shellQuote(meta.features_channels)}" : ""
-    def extraPropertiesArg = meta.features_extra_properties ? "--extra-properties ${Utils.shellQuote(meta.features_extra_properties)}" : ""
-    def extraIntensityPropertiesArg = meta.features_extra_intensity_properties ? "--extra-intensity-properties ${Utils.shellQuote(meta.features_extra_intensity_properties)}" : ""
+    def intensityLevelArg = Utils.optionalCliArg('--intensity-resolution-level', meta.features_intensity_resolution_level)
+    def labelsLevelArg = Utils.optionalCliArg('--labels-resolution-level', meta.features_labels_resolution_level)
+    def channelsArg = Utils.optionalCliArg('--channels', meta.features_channels, true)
+    def extraPropertiesArg = Utils.optionalCliArg('--extra-properties', meta.features_extra_properties, true)
+    def extraIntensityPropertiesArg = Utils.optionalCliArg('--extra-intensity-properties', meta.features_extra_intensity_properties, true)
     // Unset -> the script's default percentiles (25 and 75).
-    def intensityPercentilesArg = meta.features_intensity_percentiles ? "--intensity-percentiles ${Utils.shellQuote(meta.features_intensity_percentiles)}" : ""
+    def intensityPercentilesArg = Utils.optionalCliArg('--intensity-percentiles', meta.features_intensity_percentiles, true)
     // Unset -> the script's default ring width (5 cell radii); 0 disables the background columns.
-    def backgroundRadiusArg = meta.features_background_radius != null ? "--background-radius ${Utils.shellQuote(meta.features_background_radius)}" : ""
+    def backgroundRadiusArg = Utils.optionalCliArg('--background-radius', meta.features_background_radius, true)
 
     def intensity = Utils.normalizeOptionalText(meta.intensity_uri) ?: intensity_zarr
     def storage_options = Utils.normalizeOptionalText(params.get('storage_options'))
