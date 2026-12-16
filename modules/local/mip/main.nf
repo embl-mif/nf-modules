@@ -61,4 +61,17 @@ process MIP {
         zarrsmith: \$(python -c 'from importlib.metadata import version; print(version("zarrsmith"))' 2>/dev/null || echo "unknown")
     END_VERSIONS
     """
+
+    stub:
+    output_mip = meta.zarr_output ?: "${meta.id}_mip.ome.zarr"
+    output_mip_link = new File(output_mip.toString()).name
+    """
+    mkdir -p ${Utils.shellQuote(output_mip)}
+    touch ${Utils.shellQuote(output_mip)}/zarr.json
+    ${Utils.shellLinkOutput(output_mip)}
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        zarrsmith: "stub"
+    END_VERSIONS
+    """
 }

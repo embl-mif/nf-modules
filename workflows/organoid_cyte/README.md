@@ -1,9 +1,15 @@
 # organoid_cyte
 
 Converts microscopy datasets to OME-Zarr images (or uses an OME-Zarr image as it is,
-local or remote, when ZarrSmith reads it), segments each image tile by tile with Cellpose-SAM, merges the labels across
-tile borders into one multiscale label image whose pyramid follows the image, and
-measures the labels against the image, writing one features CSV per dataset.
+local or remote, when ZarrSmith reads it), optionally resamples them to a new pixel size,
+segments each image with Cellpose-SAM (tile by tile when it is larger than one tile, the
+labels merged across tile borders) into one multiscale label image whose pyramid follows
+the image, and measures the labels against the image, writing one features CSV per dataset.
+
+Rows with a `pixel_size` (or every row, with `--pixel_size`) are resampled first: segmentation
+and features then run on the resampled image, so the labels have its pixel size and every
+pixel-based setting (tile sizes, `cellpose_diameter`, ROI in voxels) refers to the resampled
+grid. This workflow replaces `resample_organoid_cyte`.
 
 Time-lapses are segmented in timeframe batches: `timepoints_per_job` consecutive
 timeframes per job. Labels are merged across tile borders within each timeframe, and
@@ -20,17 +26,21 @@ branch until the next release (see [conf/modules.config](../../conf/modules.conf
    `chunk_size`) or that ZarrSmith cannot read as they are. A remote OME-Zarr (`https://`,
    `s3://`, `gs://`) is never converted: every step reads it in place. A conversion is
    skipped if its output already exists. See [Conversion](#1-conversion-zarrsmith-convert).
-2. `CELLPOSE_SAM_SEGMENTATION` (subworkflow) – segment the image tile by tile with
-   Cellpose-SAM and merge the tiles into one label image (`labels_output`): ZarrSmith
-   plans tiles sized to GPU memory, Cellpose-SAM runs one GPU job per tile and timeframe
-   batch, labels are stitched across tile borders per timeframe, and ZarrSmith writes
-   them into one label image in parallel jobs, then builds its pyramid. Its steps,
-   inputs and diagram: [subworkflow README](../../subworkflows/local/cellpose_sam_segmentation/README.md).
-3. `ORGANOIDCYTE_FEATURE_EXTRACTION` – measure the label image against the image
+2. `RESAMPLE` – write a local copy of the converted (or remote) OME-Zarr with the new
+   pixel size (`zarrsmith resample`). Only for rows with a `pixel_size` (or with
+   `--pixel_size` set). Skipped if the store already exists. See [Resampling](#2-resampling-zarrsmith-resample).
+3. `CELLPOSE_SAM_SEGMENTATION` (subworkflow) – segment the image with Cellpose-SAM into
+   one label image (`labels_output`): ZarrSmith plans tiles sized to GPU memory. An image
+   that fits one tile (and one timeframe batch) is one Cellpose job that writes the label
+   image itself. Otherwise Cellpose-SAM runs one GPU job per tile and timeframe batch,
+   labels are stitched across tile borders per timeframe, and ZarrSmith writes them into
+   one label image in parallel jobs, then builds its pyramid. Its steps, inputs and
+   diagram: [subworkflow README](../../subworkflows/local/cellpose_sam_segmentation/README.md).
+4. `ORGANOIDCYTE_FEATURE_EXTRACTION` – measure the label image against the (resampled) image
    (`skimage.measure.regionprops`, intensity percentiles and local background) and
    write a features CSV. Runs per dataset once its label image is complete.
 
-![organoid_cyte, per dataset: the input CSV gives one dataset per row. A remote OME-Zarr image is read in place; any other input is converted by CONVERSION. The OME-Zarr image goes to the CELLPOSE_SAM_SEGMENTATION subworkflow, which returns one label image. ORGANOIDCYTE_FEATURE_EXTRACTION measures the label image against the image's intensities and writes the features CSV.](workflow.png)
+![organoid_cyte, per dataset: the input CSV gives one dataset per row. A remote OME-Zarr image is read in place; any other input is converted by CONVERSION. When a pixel size is given, RESAMPLE writes a resampled OME-Zarr image; otherwise the image is used as it is. That image goes to the CELLPOSE_SAM_SEGMENTATION subworkflow, which returns one label image. ORGANOIDCYTE_FEATURE_EXTRACTION measures the label image against the intensities of the image that was segmented and writes the features CSV.](workflow.png)
 
 Large cubes are whole OME-Zarr images; the box with double side bars is the subworkflow, drawn in detail in its [README](../../subworkflows/local/cellpose_sam_segmentation/README.md). Datasets run in parallel. `workflow.png` is rendered from `workflow.mmd` with the [Mermaid CLI](https://github.com/mermaid-js/mermaid-cli) (`mmdc -i workflow.mmd -o workflow.png --size 3000 -b white`), then scaled to 60 %.
 
@@ -42,7 +52,7 @@ same name in `nextflow.config`: a blank cell takes that parameter (its default
 there, or `--<column>` on the command line), and a parameter left at `null`
 leaves the module's own default, as listed below. Paths containing commas must be CSV-quoted. A relative
 `input` is resolved against the CSV's own directory; every output column
-(`output`, `labels_output`, `features_output`) must be an **absolute**
+(`output`, `resampled_output`, `labels_output`, `features_output`) must be an **absolute**
 path, or blank to use the default.
 
 ### General
@@ -90,7 +100,22 @@ each row, `used as it is` or `converted (<why>)`. Details:
 See [conv_cellpose](../conv_cellpose/README.md) for more detail on these
 columns.
 
-### 2. Cellpose-SAM segmentation
+### 2. Resampling (`zarrsmith resample`)
+
+| CSV column | Default if not set | Description |
+| --- | --- | --- |
+| `pixel_size` | `--pixel_size`, else no resampling | New pixel size in the dataset units (usually µm): one value for every spatial axis (`1`), or three in Z Y X order (`1 0.5 0.5`). |
+| `resampled_output` | `<dataset_id>_resampled.ome.zarr` in the work dir | Path of the resampled OME-Zarr. Absolute path to keep it. Skipped if the store already exists. |
+| `fast` | `false` | `true` to read from the coarsest pyramid level still fine enough instead of level 0: much less data when shrinking, but keeps the aliasing of that level. |
+| `include_groups` | `true` | `false` to skip image subgroups. |
+| `include_labels` | `true` | `false` to skip labels stored in the image. |
+
+`num_workers` (writer threads) is shared with the conversion step. The copy keeps the
+compression and number of levels of the converted image. Images use linear interpolation
+with anti-aliasing on shrinking axes; labels use nearest neighbour. See
+[RESAMPLE](../../modules/local/resample/README.md).
+
+### 3. Cellpose-SAM segmentation
 
 All columns are optional.
 
@@ -135,15 +160,15 @@ of every write job (`<labels_output name>.write_regions/`, next to it). If a wri
 job failed, the pyramid step lists the missing timeframes or shares; relaunch with
 `-resume` to rerun only those jobs.
 
-### 3. Feature extraction
+### 4. Feature extraction
 
-The intensity image is the converted OME-Zarr and the labels are the final
+The intensity image is the converted (or resampled) OME-Zarr and the labels are the final
 label OME-Zarr; neither needs to be given. All columns are optional.
 
 | CSV column | Default if not set | Description |
 | --- | --- | --- |
 | `features_output` | `<outdir>/measurements/<dataset_id>_features.csv` | Path of the features CSV. |
-| `intensity_resolution_level` | `--intensity_resolution_level` (`0`) | Pyramid level read from the converted image. |
+| `intensity_resolution_level` | `--intensity_resolution_level` (`0`) | Pyramid level read from the converted (or resampled) image. |
 | `labels_resolution_level` | `--labels_resolution_level` (`0`) | Pyramid level read from the labels. The extent at both levels must match. |
 | `channels` | every channel | Intensity channel indices to measure (`;`, `,` or space-separated). |
 | `extra_properties` | none | Extra `regionprops` properties, e.g. `inertia_tensor_eigvals feret_diameter_max`. |
@@ -162,6 +187,13 @@ sample_01,/g/mif-hd/shared/data/sample_01.ome.tiff,opera,/scratch/user/zarr/samp
 sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,,,,,,25,0,False,,,
 ```
 
+Resampled to 1 × 0.5 × 0.5 µm (Z Y X) before segmentation:
+
+```csv
+dataset_id,input,microscope,pixel_size,resampled_output,cellpose_diameter,cellpose_channels
+sample_03,/g/mif-hd/shared/data/sample_03.ome.tiff,opera,1 0.5 0.5,/scratch/user/zarr/sample_03_iso.ome.zarr,30,0
+```
+
 A remote OME-Zarr time-lapse, in timeframe batches of 10 timeframes:
 
 ```csv
@@ -174,11 +206,12 @@ embryo_01,s3://bucket/embryo_01.ome.zarr,1024,1024,64,30,10
 | Parameter | Default | Purpose |
 | --- | --- | --- |
 | `--input_csv` | – (required) | Input CSV. |
+| `--pixel_size` | none | Pixel size for rows with an empty `pixel_size`, e.g. `1` or `"1 0.5 0.5"`. Leave unset to resample only the rows that give one. |
 | `--outdir` | `results` | Base directory for the default label OME-Zarr (`<outdir>/masks`) and features CSV (`<outdir>/measurements`). |
 | `--label_offset_step` | `1000000` | Label-ID offset between tiles while stitching (one default for every workflow, in `conf/modules.config`). Must exceed the largest label Cellpose gives one tile; LOCAL_LABEL_MATCHER stops if a tile has more. The final labels are numbered 1..N, so it does not show in the output. |
 | `--multicut_beta` | `0.5` | `LABEL_SOLVER` edge-cut trade-off. |
 | `--cellpose_model_path` | none | Custom pretrained Cellpose model. Defaults to Cellpose-SAM. |
-| `--<column>` | see `nextflow.config` | The value for every row whose CSV cell is blank, for each column above (e.g. `--do_3D true`, `--cellpose_flow3D_smooth 2`). Set defaults: `drop_singleton false`, `resolution_level 0`, `use_physical_units false`, `do_3D false`, `cellpose_flow3D_smooth 1`, `cellpose_min_size 15`, `cellpose_halo 20`, `intensity_resolution_level 0`, `labels_resolution_level 0`; every other one is `null` (module default). |
+| `--<column>` | see `nextflow.config` | The value for every row whose CSV cell is blank, for each column above (e.g. `--do_3D true`, `--cellpose_flow3D_smooth 2`). Set defaults: `drop_singleton false`, `fast false`, `resolution_level 0`, `use_physical_units false`, `do_3D false`, `cellpose_flow3D_smooth 1`, `cellpose_min_size 15`, `cellpose_halo 20`, `intensity_resolution_level 0`, `labels_resolution_level 0`; every other one is `null` (module default). |
 | `--timepoints_per_job` | `5` | Time-lapses: timeframes per timeframe batch (one Cellpose job per tile, one write job), when a row has none. |
 | `--fuse_shares` | `1` | Write jobs per timeframe batch, when a row has none. |
 | `--storage_options` | none | JSON fsspec options for remote images, e.g. `'{"endpoint_url": "https://s3.example.org"}'` or `'{"profile": "lab"}'`. See [Remote images](#remote-images). |

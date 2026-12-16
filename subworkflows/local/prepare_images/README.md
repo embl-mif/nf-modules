@@ -1,7 +1,7 @@
 # PREPARE_IMAGES
 
 The images of an input CSV (one dataset per row), ready for a workflow's later steps. Used by
-`organoid_cyte` and `resample_organoid_cyte`.
+`organoid_cyte`.
 
 Every row gets an `id`: its `dataset_id`, else `<input name>_<row number>`. Then its image is either
 **used as it is** or **converted** by `CONVERSION`, by the row's `convert` column (else

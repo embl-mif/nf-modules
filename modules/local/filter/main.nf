@@ -71,4 +71,20 @@ process FILTER {
         zarrsmith: \$(python -c 'from importlib.metadata import version; print(version("zarrsmith"))' 2>/dev/null || echo "unknown")
     END_VERSIONS
     """
+
+    stub:
+    output_labels = meta.zarr_output ?: "${meta.id}_filtered_labels.ome.zarr"
+    output_csv = meta.csv_output ?: "${meta.id}_filtered_labels.csv"
+    output_labels_link = new File(output_labels.toString()).name
+    output_csv_link = new File(output_csv.toString()).name
+    """
+    mkdir -p ${Utils.shellQuote(output_labels)} \$(dirname ${Utils.shellQuote(output_csv)})
+    touch ${Utils.shellQuote(output_labels)}/zarr.json ${Utils.shellQuote(output_csv)}
+    ${Utils.shellLinkOutput(output_labels)}
+    ${Utils.shellLinkOutput(output_csv)}
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        zarrsmith: "stub"
+    END_VERSIONS
+    """
 }

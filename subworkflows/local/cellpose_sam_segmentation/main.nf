@@ -11,6 +11,9 @@ include { PYRAMID                                       } from '../../../modules
  * fits max_tile_voxels is one tile (the whole image); larger images, or ones given tile sizes, are tiled
  * and the tiles merged.
  *
+ * One tile and one batch of timepoints: Cellpose writes the label image itself, with its pyramid, and
+ * nothing is matched or fused (two jobs: the tile plan and Cellpose). Its ids are Cellpose's own.
+ *
  * Images may be local paths or remote addresses (https://, s3://, gs://, given as Strings): ZarrSmith and
  * the Cellpose script read them in place (params.storage_options for an S3 endpoint or profile).
  *
@@ -63,8 +66,11 @@ workflow CELLPOSE_SAM_SEGMENTATION {
         if (!m.find()) { error "No timepoint in the local graph name ${name}." }
         Integer.parseInt(m.group(1))
     }
-    def defaultLabelsOutput = { srcId ->
-        "${file(params.get('outdir') ?: 'results')}/masks/${srcId}_merged_labels.ome.zarr"
+    // Where the label image of an image goes: labels_output (absolute), else under outdir. One path
+    // every job of the image writes to, on a filesystem every job sees.
+    def labelsOutput = { meta ->
+        def srcId = meta.id.toString()
+        Utils.resolveOutput(meta, 'labels_output', "${file(params.get('outdir') ?: 'results')}/masks/${srcId}_merged_labels.ome.zarr", srcId)
     }
 
     ch_split_images = ch_images.map { meta, image ->
@@ -101,8 +107,10 @@ workflow CELLPOSE_SAM_SEGMENTATION {
         .flatMap { _srcId, tileCsv, sizeT, parentMeta, image, localImage, imageUri ->
             def rows = tileCsv.splitCsv(header: true)
             def batches = timepointBatches(sizeT, parentMeta)
+            // one tile and one batch: Cellpose writes the label image itself (see the top)
+            def single = rows.size() == 1 && batches.size() == 1
             rows.collectMany { row -> batches.collect { batch ->
-                def tileId = batch ? "${row.dataset_id}_t${batch[0]}" : row.dataset_id
+                def tileId = single ? parentMeta.id.toString() : (batch ? "${row.dataset_id}_t${batch[0]}" : row.dataset_id)
                 def tileMeta = parentMeta.subMap(cellposeKeys) + [
                     id: tileId,
                     tile_dataset_id: row.dataset_id,
@@ -138,8 +146,9 @@ workflow CELLPOSE_SAM_SEGMENTATION {
                     n_batches: batches.size(),
                     use_physical_units: false,
                     do_3D: parentMeta.do_3D ?: false,
-                    zarr_output: "${tileId}_labels.ome.zarr",
-                    is_tiled: true,
+                    zarr_output: single ? labelsOutput(parentMeta) : "${tileId}_labels.ome.zarr",
+                    // a tile is written at level 0 only (matched and fused); the single tile with its pyramid
+                    is_tiled: !single,
                 ]
 
                 tuple(tileMeta, image, localImage, imageUri)
@@ -155,7 +164,16 @@ workflow CELLPOSE_SAM_SEGMENTATION {
         ch_cellpose_model
     )
 
-    ch_all_labels = CELLPOSE_SAM.out.labels
+    ch_segmented = CELLPOSE_SAM.out.labels.branch { meta, _label ->
+        tiled: meta.is_tiled
+        single: true
+    }
+    // the label image of a single-tile image, with the keys the fused ones are emitted with
+    ch_single_labels = ch_segmented.single.map { meta, label ->
+        tuple([id: meta.id, data_type: 'label', zarr_output: meta.zarr_output,
+               resolution_level: meta.resolution_level, timelapse: meta.t_min != null], label)
+    }
+    ch_all_labels = ch_segmented.tiled
 
     // Matching, per image and batch once its tiles are segmented: every tile's meta already names its
     // forward neighbours (TILE_CONSTRUCTOR, from the tile plan); here they are resolved to the
@@ -212,8 +230,7 @@ workflow CELLPOSE_SAM_SEGMENTATION {
                 id               : srcId,
                 dtype            : 'uint32',
                 data_type        : 'label',
-                // one path every job writes to: absolute, on a filesystem every job sees
-                zarr_output      : Utils.resolveOutput(parentMeta, 'labels_output', defaultLabelsOutput(srcId), srcId),
+                zarr_output      : labelsOutput(parentMeta),
                 label_offset_step: val_label_offset_step,
                 resolution_level : parentMeta.resolution_level,
                 timelapse        : timelapse,
@@ -273,6 +290,6 @@ workflow CELLPOSE_SAM_SEGMENTATION {
     ch_versions = ch_versions.mix(PYRAMID.out.versions)
 
     emit:
-    labels   = PYRAMID.out.zarr
+    labels   = PYRAMID.out.zarr.mix(ch_single_labels)
     versions = ch_versions
 }

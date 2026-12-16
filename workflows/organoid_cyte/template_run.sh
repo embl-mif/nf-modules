@@ -28,6 +28,7 @@ export MDL="/g/mif-hd/shared/cellpose_models/cpsam" # <--- MODIFY IF USING A DIF
 
 # Optional pipeline-wide parameters. Uncomment the ones you want to override.
 #   --outdir                       base for the default features CSV, <outdir>/measurements (default: results)
+#   --pixel_size                   new pixel size for rows without one: one value, or "Z Y X" (default: none, no resampling)
 #   --resolution_level             pyramid level for tiling/segmentation when a CSV row has none (default: 0)
 #   --intensity_resolution_level   pyramid level of the image used for feature extraction (default: 0)
 #   --labels_resolution_level      pyramid level of the mask used for feature extraction (default: 0)
@@ -40,6 +41,7 @@ export MDL="/g/mif-hd/shared/cellpose_models/cpsam" # <--- MODIFY IF USING A DIF
 #   --cellpose_min_size            smallest Cellpose object in voxels for rows without cellpose_min_size (default: 15)
 #   --<column>                     any other CSV column, for rows where it is blank (defaults: nextflow.config)
 EXTRA_ARGS=(
+    # --pixel_size "1 0.5 0.5"
     # --outdir "/scratch/$USER/organoid_cyte/results"
     # --resolution_level 0
     # --intensity_resolution_level 0

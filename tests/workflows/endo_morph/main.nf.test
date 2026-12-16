@@ -1,0 +1,38 @@
+// endo_morph with every process stubbed: CELLPOSE_SAM_TWO_PASS on each MIP, then the endomorph regions
+// and features of the final labels, merged into one set of CSVs.
+nextflow_pipeline {
+
+    name "endo_morph"
+    script "workflows/endo_morph/main.nf"
+    tag "workflows"
+    tag "endo_morph"
+    // workflow tests do not get nf-test.config's libDir: lib/ given here, from the repository root
+    options "-stub -lib ${new File('lib').absolutePath}"
+
+    test("two datasets: two-pass segmentation, endomorph per dataset, one merge") {
+        when {
+            params {
+                merged_output_dir = "$outputDir/merged"
+                stub_tiles        = 1
+                input_csv         = "$outputDir/input.csv"
+                new File("$outputDir/merged").mkdirs()
+                new File(input_csv).text = """\
+                    dataset_id,input,seed_channels
+                    a,${baseDir}/tests/data/image.ome.zarr,1
+                    b,${baseDir}/tests/data/ome_image.ome.zarr,1
+                    """.stripIndent()
+            }
+        }
+        then {
+            def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains("${step} ") } }
+            assert workflow.success
+            assert tasks('SEED:CELLPOSE_SAM').size() == 2
+            assert tasks('FINAL:CELLPOSE_SAM').size() == 2
+            assert tasks('ENDOMORPH_REGIONS').size() == 2
+            assert tasks('ENDOMORPH_FEATURES').size() == 2
+            assert workflow.trace.tasks().count { it.name == 'ENDOMORPH_MERGE' } == 1   // no tag
+            // one header, then a row per dataset
+            assert path("$outputDir/merged/endomorph_cells_merged.csv").readLines().size() == 3
+        }
+    }
+}

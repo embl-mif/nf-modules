@@ -9,13 +9,19 @@ flowchart TB
         csv --> remote
         remote -->|"no"| conv --> img
         remote -->|"yes, read in place"| img
+        px@{ shape: diam, label: "pixel_size<br/>given?" }
+        res@{ shape: rect, label: "RESAMPLE<br/><small>zarrsmith resample · new pixel size<br/>local copy, also of a remote image</small>" }
+        rimg@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "resampled OME-Zarr image<br/><small>resampled_output</small>", pos: "b", w: 96, h: 96, constraint: "on" }
+        img --> px
+        px -->|"yes"| res --> rimg --> sub
+        px -->|"no"| sub
         sub@{ shape: subproc, label: "CELLPOSE_SAM_SEGMENTATION<br/><small>tiles sized to GPU memory<br/>Cellpose-SAM per tile × timeframe batch<br/>labels stitched across tiles<br/>fused into one label image with ZarrSmith<br/>details in the subworkflow README</small>" }
         labels@{ img: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8ZyBzdHJva2U9IiM2YjZiNmIiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwb2x5Z29uIHBvaW50cz0iNTAsOCA5MCwzMCA1MCw1MiAxMCwzMCIgZmlsbD0iI2ZmZmZmZiIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMCwzMCA1MCw1MiA1MCw5NCAxMCw3MiIgZmlsbD0iI2VjZWNlYyIvPgogICAgPHBvbHlnb24gcG9pbnRzPSI1MCw1MiA5MCwzMCA5MCw3MiA1MCw5NCIgZmlsbD0iI2Q5ZDlkOSIvPgogIDwvZz4KPC9zdmc+Cg==", label: "label image<br/><small>labels_output, every level</small>", pos: "b", w: 96, h: 96, constraint: "on" }
         feat@{ shape: rect, label: "ORGANOIDCYTE_FEATURE_EXTRACTION<br/><small>reads with ZarrSmith<br/>per label and timeframe: intensities,<br/>percentiles, local background</small>" }
         table@{ shape: rect, label: "features CSV<br/><small>outdir/measurements</small>" }
         sub --> labels --> feat --> table
-        img --> sub
-        img -.->|"intensities"| feat
+        rimg -.->|"intensities"| feat
+        img -.->|"intensities, not resampled"| feat
     end
     subgraph legend ["Legend"]
         direction TB
@@ -43,10 +49,10 @@ flowchart TB
     classDef prepare fill:#dceaf6,stroke:#0072b2,color:#0b2740
     classDef subwf fill:#d3efe4,stroke:#009e73,color:#06301f,stroke-width:2px
     classDef measure fill:#e9e6f6,stroke:#5d4fa8,color:#1f1a40
-    class csv,remote,table,k4 data
-    class img,labels,k3 cube
+    class csv,remote,px,table,k4 data
+    class img,labels,k3,rimg cube
     class k1 key
-    class conv,k5 prepare
+    class conv,k5,res prepare
     class sub,k2,k6 subwf
     class feat,k7 measure
     style wf fill:transparent,stroke:#7a7a7a,stroke-width:2px

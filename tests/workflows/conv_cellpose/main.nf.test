@@ -1,0 +1,68 @@
+// conv_cellpose with every process stubbed: each local input is converted, a remote OME-Zarr is read in
+// place, rows with mip segment a projection, and every image goes through CELLPOSE_SAM_SEGMENTATION
+// (one Cellpose job per single-tile image; tiled and fused otherwise).
+nextflow_pipeline {
+
+    name "conv_cellpose"
+    script "workflows/conv_cellpose/main.nf"
+    tag "workflows"
+    tag "conv_cellpose"
+    // workflow tests do not get nf-test.config's libDir: lib/ given here, from the repository root
+    options "-stub -lib ${new File('lib').absolutePath}"
+
+    test("single-tile images, with and without a MIP: one Cellpose job each, nothing fused") {
+        when {
+            params {
+                outdir     = "$outputDir"
+                stub_tiles = 1
+                input_csv  = "$outputDir/input.csv"
+                new File("$outputDir").mkdirs()
+                new File(input_csv).text = """\
+                    dataset_id,input,mip,cellpose_diameter
+                    whole,${baseDir}/tests/data/image.ome.zarr,,30
+                    projected,${baseDir}/tests/data/ome_image.ome.zarr,true,
+                    remote,https://example.org/bucket/remote.ome.zarr,,
+                    """.stripIndent()
+            }
+        }
+        then {
+            def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains("${step} ") } }
+            assert workflow.success
+            assert tasks('CONVERSION').size() == 2                   // the local inputs
+            assert tasks('MIP').size() == 1
+            assert tasks('MIP')[0].name.contains('(projected)')
+            assert tasks('TILE_CONSTRUCTOR').size() == 3
+            assert tasks('CELLPOSE_SAM').size() == 3
+            assert tasks('FUSE_LABELS_WRITE').size() == 0
+            ['whole', 'projected', 'remote'].each { id ->
+                assert path("$outputDir/labels/${id}_labels.ome.zarr").exists()
+            }
+            assert path("$outputDir/mip/projected_mip.ome.zarr").exists()
+        }
+    }
+
+    test("an image larger than one tile: tiled and fused into labels_output") {
+        when {
+            params {
+                outdir     = "$outputDir"
+                stub_tiles = 3
+                mip        = true
+                input_csv  = "$outputDir/input.csv"
+                new File("$outputDir").mkdirs()
+                new File(input_csv).text = """\
+                    dataset_id,input,max_tile_voxels
+                    big,${baseDir}/tests/data/image.ome.zarr,1000
+                    """.stripIndent()
+            }
+        }
+        then {
+            def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains("${step} ") } }
+            assert workflow.success
+            assert tasks('MIP').size() == 1                          // --mip
+            assert tasks('CELLPOSE_SAM').size() == 3
+            assert tasks('LABEL_SOLVER').size() == 1
+            assert tasks('PYRAMID').size() == 1
+            assert path("$outputDir/labels/big_labels.ome.zarr").exists()
+        }
+    }
+}

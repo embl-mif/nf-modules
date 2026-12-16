@@ -208,8 +208,8 @@ workflow {
         def channels = setting(row, 'cellpose_channels') ?:
             "${setting(row, 'contrast_channel') ?: 'DAPI'}${setting(row, 'contrast_suffix') ?: '_enhanced'}".toString()
         def physical = boolSetting(row, 'use_physical_units') ?: false
-        def halo     = floatSetting(row, 'cellpose_halo')
-        [
+        def settings = Utils.cellposeSettings(row, params)   // cellpose_diameter, cellpose_do_3D, ...
+        settings + [
             id                   : row.id,
             labels_output        : outputPath(row, 'labels_output'),
             resolution_level     : intSetting(row, 'resolution_level') ?: 0,
@@ -220,13 +220,7 @@ workflow {
             tile_overlap         : floatSetting(row, 'tile_overlap'),
             max_tile_voxels      : setting(row, 'max_tile_voxels'),
             segmentation_channels: channelIndices(channels, enhanced, row.id),
-            do_3D                : boolSetting(row, 'cellpose_do_3D') ?: false,
-            diameter             : intSetting(row, 'cellpose_diameter'),
-            niter                : intSetting(row, 'cellpose_niter'),
-            flow_threshold       : floatSetting(row, 'cellpose_flow_threshold'),
-            cellprob_threshold   : floatSetting(row, 'cellpose_cellprob_threshold'),
-            flow3D_smooth        : floatSetting(row, 'cellpose_flow3D_smooth'),
-            halo                 : halo != null ? halo : 20.0,
+            halo                 : settings.halo != null ? settings.halo : 20.0,
         ]
     }
 

@@ -61,13 +61,10 @@ override any parameter on the command line (`--<parameter> <value>`).
 | I want to... | Workflow |
 | --- | --- |
 | Convert raw microscopy files to OME-Zarr only | [zarrsmith_convert](workflows/zarrsmith_convert/README.md) |
-| Convert and segment whole images with Cellpose-SAM | [conv_cellpose](workflows/conv_cellpose/README.md) |
-| Convert and segment images too large for one GPU, tile by tile, and merge labels across tiles | [cellpose_sam_segmentation](subworkflows/local/cellpose_sam_segmentation/main.nf) |
-| Convert, make a 2D maximum-intensity projection (MIP) and segment the MIP | [conv_mip_cellpose](workflows/conv_mip_cellpose/README.md) |
+| Convert and segment images with Cellpose-SAM, or their 2D maximum-intensity projection (MIP, `mip`); images too large for one GPU are tiled and merged | [conv_cellpose](workflows/conv_cellpose/README.md) |
 | Segment a MIP in two passes: seed segmentation, filter objects by size/shape, then a final segmentation guided by the filtered seeds | [conv_mip_cpsam_filt_mask_cpsam](workflows/conv_mip_cpsam_filt_mask_cpsam/README.md) |
 | Do the above and also measure endothelial cell morphology, edge-band intensities and cell-free area | [endo_morph](workflows/endo_morph/README.md) |
-| Convert (or read a remote OME-Zarr in place), segment tile by tile, also time-lapses in batches of timepoints, and extract per-object features (organoid FACS-style analysis) | [organoid_cyte](workflows/organoid_cyte/README.md) |
-| Do the above on images resampled to a new pixel size | [resample_organoid_cyte](workflows/resample_organoid_cyte/README.md) |
+| Convert (or read a remote OME-Zarr in place), optionally resample to a new pixel size, segment tile by tile, also time-lapses in batches of timepoints, and extract per-object features (organoid FACS-style analysis) | [organoid_cyte](workflows/organoid_cyte/README.md) |
 | Measure features of existing labels against an existing image | [feature_extraction](workflows/feature_extraction/README.md) |
 | Analyse gastruloids cell by cell (LSM980 CZI): tissue mask, 3D nuclei segmentation, intensity correction along z, populations and tissue shape | [gastruloid_sc](workflows/gastruloid_sc/README.md) |
 | Run an ilastik pixel classifier on one OME-Zarr | `ilastik_simple` (see [below](#workflows-without-a-readme)) |
@@ -79,12 +76,10 @@ override any parameter on the command line (`--<parameter> <value>`).
 | Workflow | Steps | Main outputs | GPU |
 | --- | --- | --- | --- |
 | `zarrsmith_convert` | convert | OME-Zarr | no |
-| `conv_cellpose` | convert → Cellpose-SAM | OME-Zarr, labels | yes |
-| `conv_mip_cellpose` | convert → MIP → Cellpose-SAM | OME-Zarr, MIP, labels | yes |
+| `conv_cellpose` | convert → (MIP) → Cellpose-SAM | OME-Zarr, (MIP), labels | yes |
 | `conv_mip_cpsam_filt_mask_cpsam` | convert → MIP → seed Cellpose-SAM → measure → filter → clean channel → final Cellpose-SAM | OME-Zarr, MIP, seed and final labels, measurement CSVs | yes (2 runs) |
 | `endo_morph` | as above → edge bands and empty area → morphology and band intensities → merge | as above, plus per-cell and per-image CSVs | yes (2 runs) |
-| `organoid_cyte` | convert → Cellpose-SAM → label OME-Zarr → features | OME-Zarr, labels, features CSV | yes |
-| `resample_organoid_cyte` | convert → resample → Cellpose-SAM → label OME-Zarr → features | OME-Zarr, resampled OME-Zarr, labels, features CSV | yes |
+| `organoid_cyte` | convert → (resample) → Cellpose-SAM → label OME-Zarr → features | OME-Zarr, (resampled OME-Zarr), labels, features CSV | yes |
 | `feature_extraction` | measure labels against image | features CSV | no |
 | `gastruloid_sc` | convert → chromatic shift → resample → tissue mask → local contrast → tiled 3D Cellpose-SAM → intensity correction → features → size filter → populations; mask → medial-sheet shape; merge | OME-Zarrs, mask, labels, population tables and label images, shape CSV, merged tables | yes |
 | `ilastik_simple` | ilastik pixel classification | probability OME-Zarr | no |
@@ -206,7 +201,11 @@ the templates), or the path to your own fine-tuned model.
 
 ### Tiled workflows
 
-`organoid_cyte` and `resample_organoid_cyte` keep per-tile segmentations in nextflow `workdir` so tiles that already finished are skipped on a re-run.
+Every Cellpose-SAM workflow segments through [CELLPOSE_SAM_SEGMENTATION](subworkflows/local/cellpose_sam_segmentation/README.md)
+(the two-pass ones through [CELLPOSE_SAM_TWO_PASS](subworkflows/local/cellpose_sam_two_pass/README.md), which uses it for both
+passes): an image that fits one tile (`max_tile_voxels`) is one Cellpose job that writes the label image, a larger one
+is tiled and merged. Per-tile segmentations are kept in the Nextflow work directory, so tiles that already finished
+are skipped on a re-run with `-resume`.
 
 ### Writing one OME-Zarr from parallel jobs
 

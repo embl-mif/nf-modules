@@ -42,6 +42,7 @@ flowchart TB
 
 
     plan -->|"tiles × timeframe batches"| cp
+    cp -.->|"one tile and one timeframe batch:<br/>writes the label image itself,<br/>with its pyramid; nothing to stitch or fuse"| out
     limg -->|"level 0 written"| py
   end
     subgraph legend ["Legend"]

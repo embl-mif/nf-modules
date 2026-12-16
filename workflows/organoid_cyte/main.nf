@@ -2,10 +2,12 @@
 
 nextflow.enable.dsl = 2
 
-// Organoid cytometry: microscopy dataset -> OME-Zarr, tiled Cellpose-SAM segmentation merged into
-// one label OME-Zarr, then per-cell features against the converted image. See README.md.
+// Organoid cytometry: microscopy dataset -> OME-Zarr -> (rows with a pixel_size) new pixel size ->
+// Cellpose-SAM segmentation (tiled and merged when larger than one tile) into one label OME-Zarr, then
+// per-cell features against the (resampled) image. See README.md.
 
 include { PREPARE_IMAGES                  } from '../../subworkflows/local/prepare_images/main'
+include { RESAMPLE              } from '../../modules/local/resample/main'
 include { CELLPOSE_SAM_SEGMENTATION         } from '../../subworkflows/local/cellpose_sam_segmentation/main'
 include { ORGANOIDCYTE_FEATURE_EXTRACTION } from '../../modules/local/organoidcyte_feature_extraction/main'
 
@@ -32,19 +34,50 @@ workflow {
     // ---------------------------------------------------------------------------------------
     PREPARE_IMAGES(Channel.fromPath(params.input_csv, checkIfExists: true))
     ch_rows = PREPARE_IMAGES.out.rows
-    ch_images = PREPARE_IMAGES.out.images
 
     // ---------------------------------------------------------------------------------------
-    // 2. Tiled Cellpose-SAM, merged into one label OME-Zarr
+    // 2. Resampling to a new pixel size (only rows with a pixel_size, or --pixel_size)
+    // ---------------------------------------------------------------------------------------
+    def resampleMeta = { Map row ->
+        [
+            id            : row.id,
+            zarr_output   : outputPath(row, 'resampled_output', "${row.id}_resampled.ome.zarr"),
+            pixel_size    : setting(row, 'pixel_size'),
+            fast          : boolSetting(row, 'fast'),
+            include_groups: setting(row, 'include_groups'),
+            include_labels: setting(row, 'include_labels'),
+            num_workers   : setting(row, 'num_workers'),  // shared with the conversion
+        ]
+    }
+
+    ch_to_resample = PREPARE_IMAGES.out.images
+        .join(ch_rows)
+        .branch { id, zarr, row ->
+            resample: setting(row, 'pixel_size')
+            as_is: true
+        }
+
+    RESAMPLE(ch_to_resample.resample.map { id, zarr, row ->
+        def (localImage, imageUri) = Utils.splitImageInput(zarr, noImageSentinel)
+        tuple(resampleMeta(row) + [input_uri: imageUri], localImage)
+    })
+
+    // The image every later step reads: resampled, or converted.
+    ch_images = byId(RESAMPLE.out.zarr)
+        .mix(ch_to_resample.as_is.map { id, zarr, row -> tuple(id, zarr) })
+
+    // ---------------------------------------------------------------------------------------
+    // 3. Tiled Cellpose-SAM, merged into one label OME-Zarr
     // ---------------------------------------------------------------------------------------
     def cellposeMeta = { Map row ->
         def physical = boolSetting(row, 'use_physical_units') ?: false
-        [
+        // cellpose_channels, cellpose_diameter, ... (cellpose_min_size reaches Cellpose via ext.args, nextflow.config)
+        Utils.cellposeSettings(row, params) + [
             id                   : row.id,
             labels_output        : outputPath(row, 'labels_output', "${outdir}/masks/${row.id}_merged_mask.ome.zarr"),
             resolution_level     : intSetting(row, 'resolution_level') ?: 0,
             use_physical_units   : physical,
-            // whole voxels, or any size with use_physical_units (e.g. 60.5 micrometers)
+            // whole voxels of the (resampled) image, or any size with use_physical_units (e.g. 60.5 micrometers)
             tile_size_x          : Utils.parseTileSize(setting(row, 'tile_size_x'), physical, 'tile_size_x'),
             tile_size_y          : Utils.parseTileSize(setting(row, 'tile_size_y'), physical, 'tile_size_y'),
             tile_size_z          : Utils.parseTileSize(setting(row, 'tile_size_z'), physical, 'tile_size_z'),
@@ -57,15 +90,7 @@ workflow {
             y_max                : floatSetting(row, 'y_max'),
             z_min                : floatSetting(row, 'z_min'),
             z_max                : floatSetting(row, 'z_max'),
-            segmentation_channels: setting(row, 'cellpose_channels'),
             do_3D                : boolSetting(row, 'do_3D') ?: false,
-            diameter             : intSetting(row, 'cellpose_diameter'),
-            niter                : intSetting(row, 'cellpose_niter'),
-            flow_threshold       : floatSetting(row, 'cellpose_flow_threshold'),
-            cellprob_threshold   : floatSetting(row, 'cellpose_cellprob_threshold'),
-            flow3D_smooth        : floatSetting(row, 'cellpose_flow3D_smooth'),  // 3D only
-            min_size             : intSetting(row, 'cellpose_min_size'),          // to Cellpose via ext.args (nextflow.config)
-            halo                 : floatSetting(row, 'cellpose_halo'),
             // time-lapses: timepoints per Cellpose job, and fusion jobs per batch of timepoints
             timepoints_per_job   : setting(row, 'timepoints_per_job'),
             fuse_shares          : setting(row, 'fuse_shares'),
@@ -86,7 +111,7 @@ workflow {
     ch_labels = byId(CELLPOSE_SAM_SEGMENTATION.out.labels)
 
     // ---------------------------------------------------------------------------------------
-    // 3. Per-cell features against the converted image
+    // 4. Per-cell features against the (resampled) image
     // ---------------------------------------------------------------------------------------
     def featuresMeta = { Map row ->
         [
@@ -104,7 +129,7 @@ workflow {
 
     ORGANOIDCYTE_FEATURE_EXTRACTION(
         ch_images.join(ch_labels).join(ch_rows).map { id, image, labels, row ->
-            // a remote image is passed by address (intensity_uri), never staged
+            // a remote image (not resampled) is passed by address (intensity_uri), never staged
             def (localImage, imageUri) = Utils.splitImageInput(image, noImageSentinel)
             tuple(featuresMeta(row) + [intensity_uri: imageUri], localImage, labels)
         }

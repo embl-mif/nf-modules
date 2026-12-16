@@ -1,0 +1,60 @@
+// conv_mip_cpsam_filt_mask_cpsam with every process stubbed: convert, MIP, then CELLPOSE_SAM_TWO_PASS
+// (seed segmentation, features, filter, clean channel, final segmentation).
+nextflow_pipeline {
+
+    name "conv_mip_cpsam_filt_mask_cpsam"
+    script "workflows/conv_mip_cpsam_filt_mask_cpsam/main.nf"
+    tag "workflows"
+    tag "conv_mip_cpsam_filt_mask_cpsam"
+    // workflow tests do not get nf-test.config's libDir: lib/ given here, from the repository root
+    options "-stub -lib ${new File('lib').absolutePath}"
+
+    test("two datasets: seed and final segmentation of each MIP") {
+        when {
+            params {
+                outdir     = "$outputDir"
+                stub_tiles = 1
+                input_csv  = "$outputDir/input.csv"
+                new File("$outputDir").mkdirs()
+                new File(input_csv).text = """\
+                    dataset_id,input,seed_channels,clean_channel
+                    a,${baseDir}/tests/data/image.ome.zarr,1,
+                    b,${baseDir}/tests/data/ome_image.ome.zarr,0;1,1
+                    """.stripIndent()
+            }
+        }
+        then {
+            def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains("${step} ") } }
+            assert workflow.success
+            assert tasks('MIP').size() == 2
+            assert tasks('SEED:CELLPOSE_SAM').size() == 2
+            assert tasks('FEATURE_EXTRACTION').size() == 2
+            assert tasks('FILTER').size() == 2
+            assert tasks('CLEAN_CHANNEL').size() == 2
+            assert tasks('FINAL:CELLPOSE_SAM').size() == 2
+            ['a', 'b'].each { id ->
+                assert path("$outputDir/labels/${id}_labels.ome.zarr").exists()
+                assert path("$outputDir/measurements/${id}_features.csv").exists()
+                assert path("$outputDir/filtered/${id}_filtered_labels.csv").exists()
+            }
+        }
+    }
+
+    test("a row without seed_channels stops the run") {
+        when {
+            params {
+                outdir     = "$outputDir"
+                input_csv  = "$outputDir/input.csv"
+                new File("$outputDir").mkdirs()
+                new File(input_csv).text = """\
+                    dataset_id,input,seed_channels
+                    a,${baseDir}/tests/data/image.ome.zarr,
+                    """.stripIndent()
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any { it.contains('seed_channels') } || workflow.stderr.any { it.contains('seed_channels') }
+        }
+    }
+}

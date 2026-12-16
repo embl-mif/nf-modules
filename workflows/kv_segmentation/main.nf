@@ -128,21 +128,15 @@ workflow {
             error "${row.id}: no ${key('channels')} (the channel index to segment, from 0)"
         }
         Utils.parseIndexList(channels, key('channels'))   // fails early on anything but indices
-        [
+        // <seg>_diameter, <seg>_do_3D, ...; <seg>_stitch_threshold and <seg>_min_size reach Cellpose as
+        // ext.args (nextflow.config): the module has no input for them.
+        Utils.cellposeSettings(row, params, "${seg}_".toString()) + [
             id                   : row.id,
-            segmentation_channels: channels,
             resolution_level     : intSetting(row, key('resolution_level')) ?: 0,
-            do_3D                : boolSetting(row, key('do_3D')) ?: false,
-            diameter             : floatSetting(row, key('diameter')),
-            niter                : intSetting(row, key('niter')),
-            flow_threshold       : floatSetting(row, key('flow_threshold')),
-            cellprob_threshold   : floatSetting(row, key('cellprob_threshold')),
-            flow3D_smooth        : floatSetting(row, key('flow3D_smooth')),
-            // Passed as ext.args (nextflow.config): the module has no input for them.
-            stitch_threshold     : floatSetting(row, key('stitch_threshold')),
-            min_size             : intSetting(row, key('min_size')),
             use_physical_units   : false,
-            // labels_output left out: the fused labels stay in the work directory.
+            // The fused labels stay in the work directory, one store per segmentation (the two
+            // segmentations of an image share its id, so the subworkflow's default would collide).
+            labels_output        : "${workflow.workDir}/kv_segmentation/${row.id}_${seg}_labels.ome.zarr".toString(),
         ] + tilingKeys.collectEntries { k -> [(k): setting(row, k)] }.findAll { k, v -> v != null }
     }
     def cellposeInputs = { String seg -> ch_images.map { id, image, row -> tuple(cellposeMeta(row, seg), image) } }

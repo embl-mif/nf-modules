@@ -64,4 +64,17 @@ process FEATURE_EXTRACTION {
         zarrsmith: \$(python -c 'from importlib.metadata import version; print(version("zarrsmith"))' 2>/dev/null || echo "unknown")
     END_VERSIONS
     """
+
+    stub:
+    output_csv = meta.csv_output ?: "${meta.id}_features.csv"
+    output_csv_link = new File(output_csv.toString()).name
+    """
+    mkdir -p \$(dirname ${Utils.shellQuote(output_csv)})
+    printf 'label,dataset_id\\n1,%s\\n' ${Utils.shellQuote(meta.id)} > ${Utils.shellQuote(output_csv)}
+    ${Utils.shellLinkOutput(output_csv)}
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        zarrsmith: "stub"
+    END_VERSIONS
+    """
 }

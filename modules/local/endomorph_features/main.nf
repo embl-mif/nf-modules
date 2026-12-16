@@ -75,4 +75,25 @@ process ENDOMORPH_FEATURES {
         zarrsmith: \$(python -c 'from importlib.metadata import version; print(version("zarrsmith"))' 2>/dev/null || echo "unknown")
     END_VERSIONS
     """
+
+    stub:
+    output_csv = meta.csv_output ?: "${meta.id}_endomorph_cells.csv"
+    output_summary_csv = meta.summary_csv_output ?: "${meta.id}_endomorph_summary.csv"
+    output_gaps_csv = meta.gaps_csv_output ?: "${meta.id}_endomorph_gaps.csv"
+    output_csv_link = new File(output_csv.toString()).name
+    output_summary_csv_link = new File(output_summary_csv.toString()).name
+    output_gaps_csv_link = new File(output_gaps_csv.toString()).name
+    """
+    for f in ${Utils.shellQuote(output_csv)} ${Utils.shellQuote(output_summary_csv)} ${Utils.shellQuote(output_gaps_csv)}; do
+        mkdir -p "\$(dirname "\$f")"
+        printf 'dataset_id\\n%s\\n' ${Utils.shellQuote(meta.id)} > "\$f"
+    done
+    ${Utils.shellLinkOutput(output_csv)}
+    ${Utils.shellLinkOutput(output_summary_csv)}
+    ${Utils.shellLinkOutput(output_gaps_csv)}
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        zarrsmith: "stub"
+    END_VERSIONS
+    """
 }

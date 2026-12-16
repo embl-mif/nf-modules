@@ -2,16 +2,19 @@
 
 Segments an OME-Zarr image with Cellpose-SAM and writes one label image (OME-Zarr) whose
 pyramid follows the image. Without tile sizes, an image that fits the tile budget
-(`max_tile_voxels`) is segmented whole, as one tile. Larger images, or images given tile
+(`max_tile_voxels`) is segmented whole, as one tile: with one timeframe batch, that is two jobs
+(`TILE_CONSTRUCTOR`, then `CELLPOSE_SAM` writing the label image with its pyramid), and nothing
+is matched or fused; its ids are Cellpose's own. Larger images, or images given tile
 sizes, are cut into tiles, and the tiles are merged into the one label image. The image may be local or remote
 (`https://`, `s3://`, `gs://`, read in place). Time-lapses are segmented, matched and
 fused in timeframe batches (`timepoints_per_job` consecutive timeframes), and objects are
 merged across tile borders within each timeframe. Used by
+[conv_cellpose](../../../workflows/conv_cellpose/README.md),
 [organoid_cyte](../../../workflows/organoid_cyte/README.md),
-[resample_organoid_cyte](../../../workflows/resample_organoid_cyte/README.md) and
-[gastruloid_sc](../../../workflows/gastruloid_sc/README.md).
+[gastruloid_sc](../../../workflows/gastruloid_sc/README.md), `kv_segmentation`, and (twice)
+[CELLPOSE_SAM_TWO_PASS](../cellpose_sam_two_pass/README.md).
 
-![CELLPOSE_SAM_SEGMENTATION, per image: TILE_CONSTRUCTOR plans the tiles of the OME-Zarr image (zarrsmith plan-tiles, tiles sized to GPU memory) and counts its timeframes. CELLPOSE_SAM runs one GPU job per tile and timeframe batch, each writing one tile label image (an OME-Zarr). LOCAL_LABEL_MATCHER compares the overlap of each tile with its neighbours, one graph per timeframe, and LABEL_SOLVER solves each timeframe into an id mapping. FUSE_LABELS_ALLOCATE creates the empty label image from the tile positions; FUSE_LABELS_WRITE jobs, one per timeframe batch and share, write level 0 of their timeframes into that same label image; PYRAMID then builds its coarser levels. The subworkflow emits the label image and versions.](workflow.png)
+![CELLPOSE_SAM_SEGMENTATION, per image: TILE_CONSTRUCTOR plans the tiles of the OME-Zarr image (zarrsmith plan-tiles, tiles sized to GPU memory) and counts its timeframes. CELLPOSE_SAM runs one GPU job per tile and timeframe batch, each writing one tile label image (an OME-Zarr). LOCAL_LABEL_MATCHER compares the overlap of each tile with its neighbours, one graph per timeframe, and LABEL_SOLVER solves each timeframe into an id mapping. FUSE_LABELS_ALLOCATE creates the empty label image from the tile positions; FUSE_LABELS_WRITE jobs, one per timeframe batch and share, write level 0 of their timeframes into that same label image; PYRAMID then builds its coarser levels. An image of one tile and one timeframe batch skips these steps: its CELLPOSE_SAM job writes the label image itself, with its pyramid (dashed arrow). The subworkflow emits the label image and versions.](workflow.png)
 
 Small cubes are tile label images (one OME-Zarr each), large cubes whole images. Stacked
 boxes are steps that run as many parallel jobs. Each step waits only for its own part:
@@ -31,7 +34,9 @@ id mappings of its timeframe batch, and the pyramid for every write job.
 | `FUSE_LABELS_WRITE` | per timeframe batch × share | `zarrsmith fuse-labels --write_regions`: the tile labels with their offsets and the id mappings of the batch, written to level 0 of its timeframes in the one label image. Jobs never write the same file. |
 | `PYRAMID` | once per image | `zarrsmith pyramid`: the coarser levels, in place, once ZarrSmith has a record of every write job. |
 
-An image without a `t` axis, or with one timeframe, is a single timeframe batch.
+An image without a `t` axis, or with one timeframe, is a single timeframe batch. An image of
+one tile and one timeframe batch skips every step after `CELLPOSE_SAM`: Cellpose writes
+`labels_output` itself, with its pyramid.
 
 ## Take
 
@@ -52,7 +57,8 @@ An image without a `t` axis, or with one timeframe, is a single timeframe batch.
 | `tile_resize` | 1 | Multiplies the voxels counted against `max_tile_voxels`. |
 | `timepoints_per_job` | `--timepoints_per_job`, else 5 | Timeframes per timeframe batch. |
 | `fuse_shares` | `--fuse_shares`, else 1 | Write jobs per timeframe batch. |
-| `diameter`, `niter`, `segmentation_channels`, `flow_threshold`, `cellprob_threshold`, `flow3D_smooth`, `do_3D` | Cellpose defaults | Cellpose-SAM settings. |
+| `diameter`, `niter`, `segmentation_channels`, `flow_threshold`, `cellprob_threshold`, `flow3D_smooth`, `do_3D` | Cellpose defaults | Cellpose-SAM settings. `Utils.cellposeSettings(row, params, prefix)` builds them from a row's `<prefix>diameter`, ... columns. |
+| `min_size`, `stitch_threshold` | Cellpose defaults | Passed to every tile's meta, for a workflow's `ext.args` (the module has no input for them). |
 
 The run's parameters `--cellpose_model_path` (custom model), `--storage_options` (remote
 images) and `--outdir` (default `labels_output`) are read too.

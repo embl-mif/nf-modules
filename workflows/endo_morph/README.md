@@ -2,8 +2,9 @@
 
 Identical to
 [conv_mip_cpsam_filt_mask_cpsam](../conv_mip_cpsam_filt_mask_cpsam/README.md)
-through its seven stages (convert, MIP, seed Cellpose-SAM, measure, filter,
-clean channel, final Cellpose-SAM), plus two more stages that measure
+through its seven stages (convert, MIP, then the
+[CELLPOSE_SAM_TWO_PASS](../../subworkflows/local/cellpose_sam_two_pass/README.md) subworkflow: seed
+Cellpose-SAM, measure, filter, clean channel, final Cellpose-SAM), plus two more stages that measure
 per-cell endothelial morphology and marker intensities, stripped down from
 the standalone `endo_morph` scripts
 (`Z:\people\gritti\projects\Candelas_Adrian\endo_morph`):
@@ -241,7 +242,9 @@ This workflow has no `default_outdir`: every `*_output` column (these four and
 all the inherited ones) is either an absolute path, which is written directly
 to that location, or blank, which leaves the file in the work directory of the
 process that made it (a relative path is rejected). Set absolute paths for the
-outputs you want to keep.
+outputs you want to keep. The seed and final label images are the exception: blank, they go to
+`cellpose_sam_two_pass/` in the Nextflow work directory, on a filesystem every job sees, since a
+MIP larger than one tile (`max_tile_voxels`) is segmented by several jobs.
 
 ### Region-bands columns (stage 8, `ENDOMORPH_REGIONS`)
 

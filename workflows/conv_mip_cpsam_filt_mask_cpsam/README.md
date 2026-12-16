@@ -20,7 +20,11 @@ Runs each dataset through seven stages:
    `cellpose_channels`.
 
 Two Cellpose-SAM (GPU) runs happen per dataset — once for the seed
-segmentation, once for the final one.
+segmentation, once for the final one. Stages 3 to 7 are the
+[CELLPOSE_SAM_TWO_PASS](../../subworkflows/local/cellpose_sam_two_pass/README.md) subworkflow,
+shared with [endo_morph](../endo_morph/README.md). Both segmentations go through
+[CELLPOSE_SAM_SEGMENTATION](../../subworkflows/local/cellpose_sam_segmentation/README.md): a MIP
+that fits one tile (`max_tile_voxels`) is one Cellpose job, a larger one is tiled and merged.
 
 ## Input CSV
 
@@ -36,27 +40,31 @@ One dataset per row. Required columns:
 | CSV column | Purpose |
 | --- | --- |
 | `dataset_id` | Identifier used in task names and default output names. Defaults to `<input basename>_<row number>`. |
-| `output` | Name of the converted OME-Zarr. Must be absolute if set. Defaults to `<default_outdir>/zarr/<dataset_id>.ome.zarr`. |
-| `mip_output` | Name of the MIP OME-Zarr, same rule. Defaults to `<default_outdir>/mip/<dataset_id>_mip.ome.zarr`. |
-| `seed_output` | Name of the seed Cellpose label OME-Zarr, same rule. Defaults to `<default_outdir>/seed_labels/<dataset_id>_seed_labels.ome.zarr`. |
-| `features_output` | Name of the (pre-filter) measurements CSV, same rule. Defaults to `<default_outdir>/measurements/<dataset_id>_features.csv`. |
-| `filter_output` | Name of the filtered label OME-Zarr, same rule. Defaults to `<default_outdir>/filtered/<dataset_id>_filtered_labels.ome.zarr`. |
-| `filter_csv_output` | Name of the filtered (post-filter, relabeled) measurements CSV, same rule. Defaults to `<default_outdir>/filtered/<dataset_id>_filtered_labels.csv`. |
-| `clean_output` | Name of the OME-Zarr passed to the final Cellpose run, same rule. Defaults to `<default_outdir>/clean/<dataset_id>_clean.ome.zarr`. |
-| `labels_output` | Name of the final Cellpose label OME-Zarr, same rule. Defaults to `<default_outdir>/labels/<dataset_id>_labels.ome.zarr`. |
+| `output` | Path of the converted OME-Zarr. Must be absolute if set. Defaults to `<outdir>/zarr/<dataset_id>.ome.zarr` (the work directory without `--outdir`). |
+| `mip_output` | Path of the MIP OME-Zarr, same rule. Blank: the task's work directory. |
+| `seed_output` | Path of the seed Cellpose label OME-Zarr, same rule. Blank: `<work dir>/cellpose_sam_two_pass/<dataset_id>_seed_labels.ome.zarr`. |
+| `features_output` | Path of the (pre-filter) measurements CSV, same rule. Defaults to `<outdir>/measurements/<dataset_id>_features.csv`. |
+| `filter_output` | Path of the filtered label OME-Zarr, same rule. Blank: the task's work directory. |
+| `filter_csv_output` | Path of the filtered (post-filter, relabeled) measurements CSV, same rule. Defaults to `<outdir>/filtered/<dataset_id>_filtered_labels.csv`. |
+| `clean_output` | Path of the OME-Zarr passed to the final Cellpose run, same rule. Blank: the task's work directory. |
+| `labels_output` | Path of the final Cellpose label OME-Zarr, same rule. Defaults to `<outdir>/labels/<dataset_id>_labels.ome.zarr`. |
+
+A label image segmented in tiles is written by several jobs, so its path is on a filesystem every
+job sees: blank seed labels go to `cellpose_sam_two_pass/` in the Nextflow work directory.
 
 ### Seed Cellpose columns
 
 | CSV column | Purpose |
 | --- | --- |
 | `seed_channels` | **Required.** Channel index/indices (in the MIP output) to segment, separated by `;`, `,` or whitespace. |
-| `seed_diameter` | Expected object diameter in pixels (integer). |
+| `seed_diameter` | Expected object diameter in pixels. |
 | `seed_niter` | Number of Cellpose iterations (integer). |
 | `seed_halo` | Segmentation-context halo in pixels. Defaults to `20`. |
 | `seed_flow_threshold` | Cellpose flow threshold (float). |
 | `seed_cellprob_threshold` | Cellpose cell-probability threshold (float). |
 | `seed_use_physical_units` | `true` to interpret sizes in physical units. Defaults to `false`. |
-| `seed_do_3D` | Any non-empty value enables 3D segmentation; leave blank to disable. |
+| `seed_do_3D` | `true` to enable 3D segmentation. Defaults to `false`. |
+| `seed_flow3D_smooth` | Sigma of the smoothing of the 3D flows (with `seed_do_3D`). |
 
 The seed Cellpose run always segments resolution level `0` of the MIP (not
 configurable here): `CELLPOSE_SAM` only builds pyramid levels *from*
@@ -106,7 +114,7 @@ index together with any other channel in `cellpose_channels` below.
 
 | CSV column | Purpose |
 | --- | --- |
-| `cellpose_diameter` | Expected object diameter in pixels (integer). |
+| `cellpose_diameter` | Expected object diameter in pixels. |
 | `cellpose_niter` | Number of Cellpose iterations (integer). |
 | `cellpose_channels` | Channels used for segmentation, e.g. `4;1` to combine the clean channel (index `4`) with channel `1`. |
 | `cellpose_flow_threshold` | Cellpose flow threshold (float). |
@@ -114,7 +122,11 @@ index together with any other channel in `cellpose_channels` below.
 | `cellpose_halo` | Segmentation-context halo in pixels. Defaults to `20`. |
 | `resolution_level` | Pyramid level used for the final segmentation. Defaults to `--resolution_level` (0). Independent of the seed run (always level `0`) — the clean-channel OME-Zarr keeps the MIP's full pyramid, so any level can be chosen here. |
 | `use_physical_units` | `true` to interpret sizes in physical units. Defaults to `false`. |
-| `do_3D` | Any non-empty value enables 3D segmentation; leave blank to disable. |
+| `do_3D` | `true` to enable 3D segmentation. Defaults to `false`. |
+| `cellpose_flow3D_smooth` | Sigma of the smoothing of the 3D flows (with `do_3D`). |
+
+Each seed and final Cellpose column without a value takes the parameter of the same name
+(`--seed_diameter`, `--cellpose_diameter`, ...) when it is set.
 
 ### Conversion columns (`zarrsmith convert`)
 
@@ -138,9 +150,11 @@ sample_02,/g/mif-hd/shared/data/sample_02.ome.tiff,opera,sample_02.ome.zarr,,2,2
 | Parameter | Default | Purpose |
 | --- | --- | --- |
 | `--input_csv` | – (required) | Input CSV. |
-| `--default_outdir` | `results` | Base directory for every `*_output` column when a row leaves it blank. |
+| `--outdir` | none | Base directory for `output`, `features_output`, `filter_csv_output` and `labels_output` when a row leaves them blank (required then). |
 | `--resolution_level` | `0` | Pyramid level for the final Cellpose run when a row has none. |
 | `--cellpose_model_path` | none | Custom pretrained Cellpose model, used for **both** the seed and final segmentation runs. Defaults to Cellpose-SAM. |
+| `--max_tile_voxels` | none (300000000) | Most voxels one Cellpose tile reads, halo included: larger MIPs are tiled and merged. |
+| `--multicut_beta` | `0.5` | Edge-cut trade-off of the label solver (tiled images). |
 | `--storage_options` | none | JSON fsspec options for remote inputs, e.g. `'{"endpoint_url": "https://s3.example.org"}'` or `'{"profile": "lab"}'`. Never credentials (ZarrSmith refuses them): public buckets are read anonymously, private ones with an AWS profile or the job environment. |
 
 ## Running the workflow

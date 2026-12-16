@@ -1,6 +1,7 @@
 // organoid_cyte with every process stubbed: a local input ZarrSmith cannot read as it is is converted,
 // a readable local OME-Zarr and a remote one are used as they are, and all are segmented and measured
-// (the remote one by its address, never staged).
+// (the remote one by its address, never staged). Rows with a pixel_size are resampled first (a remote
+// OME-Zarr too, read in place), the others are segmented and measured as they are.
 nextflow_pipeline {
 
     name "organoid_cyte"
@@ -40,6 +41,38 @@ nextflow_pipeline {
             assert features('local')[1] == 'local.ome.zarr'                              // the converted image
             assert features('as_is')[1] == 'ome_image.ome.zarr'                          // the input itself
             assert path("$outputDir/masks/remote_merged_mask.ome.zarr").exists()
+        }
+    }
+
+    test("local and remote datasets, resampled or as they are") {
+        when {
+            params {
+                outdir     = "$outputDir"
+                stub_tiles = 1
+                input_csv  = "$outputDir/input.csv"
+                new File("$outputDir").mkdirs()
+                new File(input_csv).text = """\
+                    dataset_id,input,pixel_size
+                    local,${baseDir}/tests/data/image.ome.zarr,1.5
+                    as_is,${baseDir}/tests/data/ome_image.ome.zarr,
+                    remote,https://example.org/bucket/remote.ome.zarr,
+                    remote_resampled,s3://bucket/other.ome.zarr,2
+                    """.stripIndent()
+            }
+        }
+        then {
+            def tasks = { step -> workflow.trace.tasks().findAll { it.name.contains("${step} ") } }
+            assert workflow.success
+            assert tasks('CHECK_INPUT').size() == 4                   // every row is an OME-Zarr
+            assert tasks('CONVERSION').size() == 1                    // the unreadable local one only
+            assert tasks('RESAMPLE').size() == 2
+            assert tasks('ORGANOIDCYTE_FEATURE_EXTRACTION').size() == 4
+
+            def measured = { id -> path("$outputDir/measurements/${id}_features.csv").readLines()[1].split(',')[1] }
+            assert measured('local') == 'local_resampled.ome.zarr'
+            assert measured('as_is') == 'ome_image.ome.zarr'                          // the input itself
+            assert measured('remote') == 'https://example.org/bucket/remote.ome.zarr'  // read in place
+            assert measured('remote_resampled') == 'remote_resampled_resampled.ome.zarr'
         }
     }
 }

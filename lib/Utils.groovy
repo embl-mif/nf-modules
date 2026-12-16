@@ -51,6 +51,26 @@ class Utils {
         return value == null ? null : (value.toLowerCase() in ['true', '1', 'yes', 'y'])
     }
 
+    // The Cellpose-SAM settings of one row, from its columns <prefix>channels, <prefix>diameter, ...
+    // (each a setting as above), under the keys CELLPOSE_SAM and CELLPOSE_SAM_SEGMENTATION read.
+    // min_size and stitch_threshold reach Cellpose only through a workflow's ext.args. The prefix
+    // names a pass: 'cellpose_' (default), 'seed_', 'nuclei_', 'cells_'.
+    static Map cellposeSettings(Map row, Map params, String prefix = 'cellpose_') {
+        def key = { String name -> "${prefix}${name}".toString() }
+        return [
+            segmentation_channels: setting(row, key('channels'), params),
+            diameter             : floatSetting(row, key('diameter'), params),
+            niter                : intSetting(row, key('niter'), params),
+            flow_threshold       : floatSetting(row, key('flow_threshold'), params),
+            cellprob_threshold   : floatSetting(row, key('cellprob_threshold'), params),
+            flow3D_smooth        : floatSetting(row, key('flow3D_smooth'), params),
+            min_size             : intSetting(row, key('min_size'), params),
+            stitch_threshold     : floatSetting(row, key('stitch_threshold'), params),
+            halo                 : floatSetting(row, key('halo'), params),
+            do_3D                : boolSetting(row, key('do_3D'), params) ?: false,
+        ]
+    }
+
     // `flag value` when value is given (not null or blank), else "". The value is passed as it is, so a
     // list such as "0 1 2" stays several words; quoted: one shell word (e.g. "x=512;y=512").
     static String optionalCliArg(String flag, def value, boolean quoted = false) {

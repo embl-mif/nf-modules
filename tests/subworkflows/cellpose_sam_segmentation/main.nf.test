@@ -40,6 +40,71 @@ nextflow_workflow {
         }
     }
 
+    test("one tile: Cellpose writes the label image itself, nothing matched or fused") {
+        when {
+            params {
+                outdir     = "$outputDir"
+                stub_tiles = 1
+            }
+            workflow {
+                """
+                input[0] = Channel.of(
+                    [[id: 'small', resolution_level: 0], file("${baseDir}/tests/data/image.ome.zarr")],
+                    [[id: 'given', resolution_level: 0, labels_output: "$outputDir/elsewhere/given.ome.zarr"],
+                     file("${baseDir}/tests/data/image.ome.zarr")])
+                input[1] = 1000000
+                input[2] = 0.5
+                """
+            }
+        }
+        then {
+            def count = { step -> workflow.trace.tasks().count { it.name.contains(":${step} ") } }
+            assert workflow.success
+            assert count('TILE_CONSTRUCTOR') == 2
+            assert count('CELLPOSE_SAM') == 2
+            assert count('LOCAL_LABEL_MATCHER') == 0
+            assert count('LABEL_SOLVER') == 0
+            assert count('FUSE_LABELS_ALLOCATE') == 0
+            assert count('FUSE_LABELS_WRITE') == 0
+            assert count('PYRAMID') == 0
+            // tagged with the image's id, not a tile's
+            assert workflow.trace.tasks().findAll { it.name.contains(':CELLPOSE_SAM ') }.collect { it.name }.sort() ==
+                ['CELLPOSE_SAM_SEGMENTATION:CELLPOSE_SAM (given)', 'CELLPOSE_SAM_SEGMENTATION:CELLPOSE_SAM (small)']
+            def outputs = workflow.out.labels.collectEntries { [(it[0].id): it[0].zarr_output] }
+            assert outputs == ['small': "$outputDir/masks/small_merged_labels.ome.zarr".toString(),
+                               'given': "$outputDir/elsewhere/given.ome.zarr".toString()]
+            assert path("$outputDir/masks/small_merged_labels.ome.zarr").exists()
+            assert path("$outputDir/elsewhere/given.ome.zarr").exists()
+        }
+    }
+
+    test("one tile, several batches of timepoints: still fused, one write per batch") {
+        when {
+            params {
+                outdir      = "$outputDir"
+                stub_tiles  = 1
+                stub_size_t = 4
+            }
+            workflow {
+                """
+                input[0] = Channel.of([[id: 'movie', resolution_level: 0, timepoints_per_job: '2'],
+                                       file("${baseDir}/tests/data/image.ome.zarr")])
+                input[1] = 1000000
+                input[2] = 0.5
+                """
+            }
+        }
+        then {
+            def count = { step -> workflow.trace.tasks().count { it.name.contains(":${step} ") } }
+            assert workflow.success
+            assert count('CELLPOSE_SAM') == 2
+            assert count('LABEL_SOLVER') == 4
+            assert count('FUSE_LABELS_WRITE') == 2
+            assert count('PYRAMID') == 1
+            assert workflow.out.labels.size() == 1
+        }
+    }
+
     test("a time-lapse: tiles x batches of timepoints, one solve per timepoint, write shares") {
         when {
             params {

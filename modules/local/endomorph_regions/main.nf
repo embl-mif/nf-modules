@@ -86,4 +86,19 @@ process ENDOMORPH_REGIONS {
         zarrsmith: \$(python -c 'from importlib.metadata import version; print(version("zarrsmith"))' 2>/dev/null || echo "unknown")
     END_VERSIONS
     """
+
+    stub:
+    output_zarr = meta.zarr_output ?: "${meta.id}_endomorph_regions.ome.zarr"
+    output_zarr_link = new File(output_zarr.toString()).name
+    empty_qc_json = "${meta.id}_endomorph_empty_qc.json"
+    """
+    mkdir -p ${Utils.shellQuote(output_zarr)}
+    touch ${Utils.shellQuote(output_zarr)}/zarr.json
+    echo '{}' > ${Utils.shellQuote(empty_qc_json)}
+    ${Utils.shellLinkOutput(output_zarr)}
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        zarrsmith: "stub"
+    END_VERSIONS
+    """
 }
