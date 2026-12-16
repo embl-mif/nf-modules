@@ -73,8 +73,11 @@ process MEDIAL_SHEET_SHAPE {
     stub:
     output_csv = meta.csv_output ?: "${meta.id}_medial_sheet.csv"
     output_csv_link = new File(output_csv.toString()).name
+    // the columns every row of the real CSV has, so steps that read it (gastruloid_sc's merge) work
     """
-    touch "${output_csv_link}"
+    mkdir -p "\$(dirname ${Utils.shellQuote(output_csv)})"
+    printf 'dataset_id,status,level,voxel_size_zyx,unit\\n%s,success,0,1;1;1,micrometer\\n' ${Utils.shellQuote(meta.id)} > ${Utils.shellQuote(output_csv)}
+    ${Utils.shellLinkOutput(output_csv)}
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
         zarrsmith: "stub"

@@ -99,8 +99,17 @@ process POPULATION_CLASSIFY {
     cells_link    = new File(cells_csv.toString()).name
     summary_link  = new File(summary_csv.toString()).name
     settings_link = new File(settings_json.toString()).name
+    // a header and one row per table, so steps that read them (gastruloid_sc's merge) work
     """
-    touch "${cells_link}" "${summary_link}" "${settings_link}"
+    for f in ${Utils.shellQuote(cells_csv)} ${Utils.shellQuote(summary_csv)} ${Utils.shellQuote(settings_json)}; do
+        mkdir -p "\$(dirname "\$f")"
+    done
+    printf 'dataset_id,label,population\\n%s,1,0\\n' ${Utils.shellQuote(meta.id)} > ${Utils.shellQuote(cells_csv)}
+    printf 'dataset_id,population,n_cells\\n%s,0,1\\n' ${Utils.shellQuote(meta.id)} > ${Utils.shellQuote(summary_csv)}
+    echo '{}' > ${Utils.shellQuote(settings_json)}
+    ${Utils.shellLinkOutput(cells_csv)}
+    ${Utils.shellLinkOutput(summary_csv)}
+    ${Utils.shellLinkOutput(settings_json)}
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
         zarrsmith: "stub"

@@ -99,4 +99,17 @@ process RUN_ULTRACK {
         ultrack: \$(python -c "import ultrack; print(getattr(ultrack, '__version__', '0.6.1'))")
     END_VERSIONS
     """
+
+    stub:
+    // output_tracked_zarr is an input (the store ALLOCATE made), so only the tables are created
+    output_tracks_csv = "${meta.id}_tracks.csv"
+    output_graph      = "${meta.id}_graph.npy"
+    """
+    printf 'track_id,t,z,y,x,id,parent_track_id,parent_id\\n' > ${Utils.shellQuote(output_tracks_csv)}
+    touch ${Utils.shellQuote(output_graph)}
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        ultrack: "stub"
+    END_VERSIONS
+    """
 }
